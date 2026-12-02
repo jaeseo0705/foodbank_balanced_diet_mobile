@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, AppState, FlatList, Keyboard, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
@@ -12,7 +12,7 @@ const number = (value: number) => value.toLocaleString('ko-KR', { maximumFractio
 const reasonText = (value: unknown) => value instanceof Error ? value.message : '추천을 준비하지 못했습니다. 다시 시도해 주세요.';
 const quantities = (value: DistributionResult) => Object.fromEntries(value.rows.map(row => [row.productId, String(row.perPersonQuantity)]));
 
-function unavailable(lot: DistributionLot, product: DistributionProduct | undefined, day: string, includeUndated: boolean): string {
+function unavailable(lot: DistributionLot, product: DistributionProduct | undefined, day: string): string {
   if (!product) return '물품 정보 확인 필요';
   if (product.unsafe) return '위해상품';
   if (!product.enabled) return '사용 중지 물품';
@@ -20,7 +20,6 @@ function unavailable(lot: DistributionLot, product: DistributionProduct | undefi
   if (!product.unit.trim()) return '기준단위 확인 필요';
   if (lot.quantity <= 0) return '남은 재고 없음';
   if (lot.expiryDate && /^\d{4}-\d{2}-\d{2}$/.test(day) && lot.expiryDate < day) return '배분일 전에 기한 경과';
-  if (!lot.expiryDate && !includeUndated) return '기한 미등록 재고 제외 중';
   return '';
 }
 
@@ -31,7 +30,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
   const [recommending, setRecommending] = useState(false);
   const [notice, setNotice] = useState('');
   const [recipients, setRecipients] = useState(''), [day, setDay] = useState(today), [maxItems, setMaxItems] = useState('5');
-  const [advanced, setAdvanced] = useState(false), [nearDays, setNearDays] = useState('7'), [includeUndated, setIncludeUndated] = useState(true);
+  const [advanced, setAdvanced] = useState(false), [nearDays, setNearDays] = useState('3');
   const [energyTarget, setEnergyTarget] = useState(''), [proteinTarget, setProteinTarget] = useState('');
   const [priority, setPriority] = useState<string[]>([]), [query, setQuery] = useState('');
   const [result, setResult] = useState<DistributionResult>(), [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -78,7 +77,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
     };
     const energyKcal = optional(energyTarget, '열량 목표'), proteinG = optional(proteinTarget, '단백질 목표');
     return { recipients: Number(recipients), distributionDate: day, maxItems: Number(maxItems), nearExpiryDays: Number(nearDays),
-      priorityLotIds: selected, includeUndated, targets: { energyKcal, proteinG } };
+      priorityLotIds: selected, includeUndated: true, targets: { energyKcal, proteinG } };
   }
   function accept(value: DistributionResult) { setResult(value); setDrafts(quantities(value)); setError(''); }
   async function recommend() {
@@ -167,7 +166,6 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
       {header}
       {busy ? <View style={styles.status}><ActivityIndicator accessibilityLabel="배분용 재고 불러오는 중" color={colors.primary} /><Text style={styles.body}>보관장소와 기한별 남은 재고를 확인하고 있습니다.</Text></View> : loadError ? <View style={styles.status}><Text testID="distribution-load-error" accessibilityRole="alert" style={styles.body}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => { void load(); }} style={styles.linkButton}><Text style={styles.link}>다시 시도</Text></Pressable></View> : <FlatList ref={list} data={lots} keyExtractor={lot => lot.id} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}
         ListHeaderComponent={<View style={styles.form}>
-          <Text style={styles.body}>모든 이용자에게 같은 품목과 같은 수량을 제공하는 공통 꾸러미를 추천합니다.</Text>
           <View style={styles.inputRow}>
             <Field label="배분 인원 (명)"><TextInput testID="distribution-recipients" editable={!working} accessibilityLabel="배분 인원" placeholder="인원 입력" value={recipients} keyboardType="number-pad" maxLength={6} onChangeText={value => { setRecipients(value); invalidate(); }} style={styles.input} /></Field>
             <Field label="목표 품목 수"><TextInput testID="distribution-item-count" editable={!working} accessibilityLabel="공통 품목 수" value={maxItems} keyboardType="number-pad" maxLength={2} onChangeText={value => { setMaxItems(value); invalidate(); }} style={styles.input} /></Field>
@@ -176,10 +174,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
           <Pressable testID="distribution-advanced" accessibilityRole="button" accessibilityState={{ expanded: advanced }} onPress={() => setAdvanced(value => !value)} style={styles.linkButton}><Text style={styles.link}>추천 조건 {advanced ? '접기' : '더 보기'}</Text></Pressable>
           {advanced && <View style={styles.form}>
             <Field label="기한 임박 기준 (일)"><TextInput testID="distribution-near-days" editable={!working} accessibilityLabel="기한 임박 기준 일수" value={nearDays} keyboardType="number-pad" maxLength={3} onChangeText={value => { setNearDays(value); invalidate(); }} style={styles.input} /></Field>
-            <Text style={styles.note}>배분일을 기준으로 우선 출고를 고려할 기간입니다. 현장 운영에 맞게 조정하세요.</Text>
-            <View style={styles.lineHeading}><Text style={styles.body}>기한 미등록 재고 포함</Text><Switch testID="distribution-undated" disabled={working} accessibilityLabel="기한 미등록 재고 포함" value={includeUndated} onValueChange={value => { setIncludeUndated(value); invalidate(); }} trackColor={{ true: colors.primary }} /></View>
             <Text style={styles.sectionTitle}>꾸러미 1인당 영양목표 (선택)</Text>
-            <Text style={styles.note}>목표를 알고 있을 때 입력하세요. 비워 두면 식품군 다양성과 확인된 영양정보를 함께 고려합니다.</Text>
             <View style={styles.inputRow}>
               <Field label="열량 (kcal)"><TextInput testID="distribution-energy-target" editable={!working} accessibilityLabel="꾸러미 열량 목표, 선택" placeholder="선택 입력" value={energyTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setEnergyTarget(value); invalidate(); }} style={styles.input} /></Field>
               <Field label="단백질 (g)"><TextInput testID="distribution-protein-target" editable={!working} accessibilityLabel="꾸러미 단백질 목표, 선택" placeholder="선택 입력" value={proteinTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setProteinTarget(value); invalidate(); }} style={styles.input} /></Field>
@@ -222,7 +217,6 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
           </View>}
           <View style={styles.selectorHeading}>
             <Text style={styles.sectionTitle}>우선 출고 물품 (선택)</Text>
-            <Text style={styles.note}>창고 배치 등을 고려해 먼저 내보낼 재고를 선택할 수 있습니다. 선택하지 않아도 추천할 수 있습니다. 선택 후 꾸러미 추천을 누르세요.</Text>
             {priority.length > 0 && <Pressable testID="distribution-clear-priority" accessibilityRole="button" disabled={working} onPress={() => { setPriority([]); invalidate(); }} style={styles.linkButton}><Text style={styles.link}>우선 출고 선정 {priority.length}건 해제</Text></Pressable>}
             <TextInput testID="distribution-stock-query" editable={!working} accessibilityLabel="배분 물품명, 바코드 또는 보관장소 검색" placeholder="물품명 · 바코드 · 보관장소 검색" value={query} onChangeText={setQuery} autoCorrect={false} style={styles.input} />
           </View>
@@ -230,7 +224,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
         ListEmptyComponent={<Text testID="distribution-stock-empty" style={styles.note}>{key ? '검색 결과가 없습니다.' : '현재 남은 재고가 없습니다.'}</Text>}
         renderItem={({ item: lot }) => {
           const product = productMap.get(lot.productId), selected = priority.includes(lot.id);
-          const reason = unavailable(lot, product, day, includeUndated);
+          const reason = unavailable(lot, product, day);
           return <View testID={`distribution-lot-${lot.id}`} style={styles.lot}>
             <Pressable testID={`distribution-priority-${lot.id}`} accessibilityRole="checkbox" accessibilityLabel={`${product?.name ?? '물품'} ${lot.location || '장소 미지정'} ${lot.expiryDate || '기한 미등록'} 우선 출고`} accessibilityState={{ checked: selected, disabled: working || (!!reason && !selected) }} disabled={working || (!!reason && !selected)} onPress={() => { setPriority(previous => previous.includes(lot.id) ? previous.filter(id => id !== lot.id) : [...previous, lot.id]); invalidate(); }} style={styles.lotPress}>
               <View style={[styles.check, selected && styles.checked]}>{selected && <Text accessible={false} style={styles.checkText}>✓</Text>}</View>
@@ -252,7 +246,6 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
           </View>;
         }} />}
       {!busy && !loadError && <View style={styles.bottom}>
-        <Text style={styles.note}>조회한 재고를 기준으로 추천합니다. 추천·수정으로 재고가 차감되지는 않으며 실제 제공은 FMS에 등록해 주세요.</Text>
         <Pressable testID="distribution-recommend" accessibilityRole="button" accessibilityLabel="공통 꾸러미 추천" disabled={!stock || working} accessibilityState={{ disabled: !stock || working, busy: recommending }} onPress={recommend} style={styles.primary}><Text style={styles.primaryText}>{recommending ? '최신 재고 확인 중…' : '꾸러미 추천'}</Text></Pressable>
       </View>}
     </View>
