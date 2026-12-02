@@ -23,6 +23,7 @@ jest.mock('../src/lib/fmsCloud', () => ({ createFmsClient: jest.fn(() => ({
   ]),
   searchFoods: jest.fn().mockResolvedValue([]), saveNutrition: jest.fn().mockResolvedValue(1),
   loadMealContexts: jest.fn().mockResolvedValue([]),
+  loadDistributionInventory: jest.fn().mockResolvedValue({ revision: 1, products: [], lots: [], warnings: [] }),
   setNutritionRegistrationMode: jest.fn().mockResolvedValue(1),
   saveMealRequest: jest.fn().mockResolvedValue({ revision: 1, updatedAt: '2026-12-02T12:00:00Z' }),
   loadProducts: jest.fn().mockResolvedValue([
@@ -129,6 +130,11 @@ test.each([
     expect(byId('meal-request-list')).toBeDefined();
     expect(byId('meal-request-error')).toBeUndefined();
     expect(byId('meal-context-empty')).toBeDefined();
+  }
+  if (id === 'distribution') {
+    expect(byId('distribution-screen')).toBeDefined();
+    expect(byId('distribution-load-error')).toBeUndefined();
+    expect(byId('distribution-recipients')).toBeDefined();
   }
   await act(async () => { byId('back-button').props.onPress(); });
   expect(byId('task-selection-screen')).toBeDefined();

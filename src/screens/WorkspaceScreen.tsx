@@ -7,6 +7,7 @@ import { TaskSelectionScreen, tasks } from './TaskSelectionScreen';
 import { FmsNutritionScreen } from './FmsNutritionScreen';
 import { InventoryScreen } from './InventoryScreen';
 import { MealRequestScreen } from './MealRequestScreen';
+import { DistributionScreen } from './DistributionScreen';
 
 type Screen = 'home' | TaskId | 'profile' | 'settings' | 'about';
 
@@ -32,6 +33,8 @@ export function WorkspaceScreen({ onLogout }: { onLogout: () => void }) {
   }
 
   if (screen === 'inventory') return <InventoryScreen onBack={() => setScreen('home')} />;
+
+  if (screen === 'distribution') return <DistributionScreen onBack={() => setScreen('home')} />;
 
   if (screen === 'nutrition-calculation') return <MealRequestScreen onBack={() => setScreen('home')} />;
 
