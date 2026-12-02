@@ -12,7 +12,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:inventory && jest --runInBand",
+    "test": "npm run test:domain && jest --runInBand",
+    "test:domain": "node --experimental-strip-types --test __tests__/inventory.test.mjs __tests__/nutritionNormalization.test.mjs __tests__/nutritionSave.test.mjs __tests__/mealRequest.test.mjs",
     "export": "expo export --platform all",
     "test:web": "node scripts/check-web.mjs",
     "test:inventory": "node --experimental-strip-types --test __tests__/inventory.test.mjs"
@@ -54,3 +55,4 @@
     }
   }
 }
+

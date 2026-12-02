@@ -2,6 +2,7 @@ import { buildInventory, inventoryCollections, type InventoryItem } from './fmsI
 import type { FmsFood } from './nutritionValidation';
 import { readPublicFoods, type PublicFood } from './publicFood';
 import type { NutritionRegistration } from './nutritionNormalization';
+import { readMealContexts, validateMealRequest, type MealContext, type MealRequestDetails } from './mealRequest';
 // Same public client configuration as FMS. Never use a service_role/secret key.
 const baseUrl = 'https://aqbmgufdixxhvtmmrwyp.supabase.co';
 const publicKey = 'sb_publishable_AUZp6KJ0LDAaWrBMIS3n_g_PfrKVRAy';
@@ -25,6 +26,16 @@ export function createFmsClient(onExpired: () => void) {
       if (!response.ok) {
         if (options.token && response.status === 401) { if (generation === requestGeneration) expire(); throw Error('로그인이 만료됐습니다. 다시 로그인해 주세요.'); }
         if (path.startsWith('/auth/')) throw Error('FMS 계정의 이메일과 비밀번호를 확인해 주세요.');
+        if (['/fms_set_product_nutrition_mode', '/fms_meal_contexts', '/fms_save_meal_request'].some(name => path.endsWith(name))) {
+          if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('혼합 물품 설정과 식단 준비 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
+          if (data?.message === 'FMS_NUTRITION_POLICY_REVISION_CONFLICT') throw Error('다른 화면에서 등록 대상 설정이 변경됐습니다. 물품을 새로고침한 뒤 확인해 주세요.');
+          if (data?.message === 'FMS_PRODUCT_NOT_FOUND') throw Error('설정할 물품을 찾지 못했습니다. 물품을 새로고침해 주세요.');
+          if (data?.message === 'FMS_MEAL_REVISION_CONFLICT') throw Error('다른 화면에서 식단 물품이 변경됐거나 이전 저장이 완료됐을 수 있습니다. 배분 내역을 다시 불러와 확인해 주세요.');
+          if (data?.message === 'FMS_MEAL_CONTEXT_CONFLICT') throw Error('배분 내역 또는 물품 설정이 변경됐습니다. 배분 내역을 다시 불러와 확인해 주세요.');
+          if (['FMS_PROVISION_NOT_AVAILABLE', 'FMS_MEAL_LINE_NOT_AVAILABLE'].includes(data?.message)) throw Error('제공 내역 또는 물품 설정이 변경됐습니다. 배분 내역을 다시 불러와 주세요.');
+          if (data?.message === 'FMS_MEAL_QUANTITY_EXCEEDED') throw Error('실제 배분 수량을 초과할 수 없습니다. 수량을 확인해 주세요.');
+          throw Error('혼합 물품 설정 또는 식단 물품 정보를 처리하지 못했습니다. 다시 불러온 뒤 확인해 주세요.');
+        }
         if (path.endsWith('/fms_save_product_nutrition')) {
           if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('영양정보 저장 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
           if (data?.message === 'FMS_NUTRITION_REVISION_CONFLICT') throw Error('다른 화면에서 영양정보가 변경됐거나 이전 저장이 완료됐을 수 있습니다. 물품 선택에서 새로고침한 뒤 확인해 주세요.');
@@ -77,7 +88,9 @@ export function createFmsClient(onExpired: () => void) {
     return rows[0].products.map((p: any) => {
       if (!p || !['string', 'number'].includes(typeof p.id) || typeof p.name !== 'string') throw Error('FMS 물품 자료 형식을 확인해 주세요.');
       return { id: String(p.id), name: p.name, workspaceUserId: userId,
-        barcode: String(p.barcode ?? ''), category: String(p.category ?? ''), unit: String(p.unit ?? ''), brand: String(p.brand ?? ''), nutritionRevision: Number.isSafeInteger(p.nutritionRevision) && p.nutritionRevision >= 0 ? p.nutritionRevision : 0 };
+        barcode: String(p.barcode ?? ''), category: String(p.category ?? ''), unit: String(p.unit ?? ''), brand: String(p.brand ?? ''), nutritionRevision: Number.isSafeInteger(p.nutritionRevision) && p.nutritionRevision >= 0 ? p.nutritionRevision : 0,
+        nutritionRegistrationMode: p.nutritionRegistrationMode === 'mixed' ? 'mixed' : 'individual',
+        nutritionPolicyRevision: Number.isSafeInteger(p.nutritionPolicyRevision) && p.nutritionPolicyRevision >= 0 ? p.nutritionPolicyRevision : 0 };
     });
   }
   async function loadInventory(): Promise<InventoryItem[]> {
@@ -112,7 +125,39 @@ export function createFmsClient(onExpired: () => void) {
     if (!reply || !Number.isSafeInteger(reply.nutrition_revision) || reply.nutrition_revision !== expectedRevision + 1) throw Error('저장 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.');
     return reply.nutrition_revision as number;
   }
-  return { signIn, loadProducts, loadInventory, searchFoods, saveNutrition, clear };
+  async function setNutritionRegistrationMode(food: FmsFood, mode: 'individual' | 'mixed'): Promise<number> {
+    const jwt = await token(), current = generation;
+    if (food.workspaceUserId !== session!.user.id) throw Error('현재 계정의 물품을 다시 선택해 주세요.');
+    const expectedRevision = food.nutritionPolicyRevision ?? 0;
+    if (!['individual', 'mixed'].includes(mode) || !Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= Number.MAX_SAFE_INTEGER) throw Error('물품 설정을 새로고침한 뒤 확인해 주세요.');
+    const reply = await request('/rest/v1/rpc/fms_set_product_nutrition_mode', { token: jwt, body: {
+      p_product_id: food.id, p_expected_policy_revision: expectedRevision, p_mode: mode,
+    } });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (!reply || !Number.isSafeInteger(reply.nutrition_policy_revision) || reply.nutrition_policy_revision !== expectedRevision + 1) throw Error('설정 결과를 확인하지 못했습니다. 물품을 새로고침해 주세요.');
+    return reply.nutrition_policy_revision;
+  }
+  async function loadMealContexts(): Promise<MealContext[]> {
+    const jwt = await token(), current = generation, userId = session!.user.id;
+    const rows = await request('/rest/v1/rpc/fms_meal_contexts', { token: jwt, body: {} });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    return readMealContexts(rows).map(row => ({ ...row, workspaceUserId: userId }));
+  }
+  async function saveMealRequest(context: MealContext, details: MealRequestDetails, expectedRevision: number): Promise<{ revision: number; updatedAt: string }> {
+    validateMealRequest(context, details);
+    const snapshot = JSON.parse(JSON.stringify(details));
+    const jwt = await token(), current = generation;
+    if (context.workspaceUserId !== session!.user.id) throw Error('현재 계정의 배분 내역을 다시 불러와 주세요.');
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= Number.MAX_SAFE_INTEGER) throw Error('배분 내역을 다시 불러와 주세요.');
+    const reply = await request('/rest/v1/rpc/fms_save_meal_request', { token: jwt, body: {
+      p_provision_id: context.provisionId, p_expected_revision: expectedRevision, p_context_token: context.contextToken, p_details: snapshot,
+    } });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (!reply || !Number.isSafeInteger(reply.revision) || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 배분 내역을 다시 불러와 주세요.');
+    return { revision: reply.revision, updatedAt: reply.updated_at };
+  }
+  return { signIn, loadProducts, loadInventory, searchFoods, saveNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, clear };
 }
+
 
 

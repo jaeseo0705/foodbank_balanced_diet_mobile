@@ -8,7 +8,7 @@ import { publicFoodId, publicFoodNutrition, type PublicFood } from '../lib/publi
 import type { FmsFood } from '../lib/nutritionValidation';
 import { colors } from '../theme';
 
-export function FoodSearchScreen({ onBack, onManual, food, onSaved }: { onSaved?: (revision: number) => void; onBack: () => void; onManual: () => void; food?: FmsFood }) {
+export function FoodSearchScreen({ onBack, onManual, food, onSaved, onSelectFood }: { onSaved?: (revision: number) => void; onBack: () => void; onManual?: () => void; food?: FmsFood; onSelectFood?: (food: PublicFood) => void }) {
   const client = useFmsCloud();
   const [query, setQuery] = useState('');
   const [searched, setSearched] = useState('');
@@ -75,14 +75,14 @@ export function FoodSearchScreen({ onBack, onManual, food, onSaved }: { onSaved?
       {busy && <ActivityIndicator accessibilityLabel="식품 검색 중" color={colors.primary} />}
       <FlatList data={rows} keyExtractor={publicFoodId} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
         ListEmptyComponent={!busy && !error ? <Text testID="public-food-empty" style={styles.note}>{searched ? '검색 결과가 없습니다. 다른 식품명으로 검색해 주세요.' : '식품명을 입력하고 검색해 주세요.'}</Text> : null}
-        renderItem={({ item }) => <Pressable testID={`public-food-${publicFoodId(item)}`} accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.title}, 선택`} onPress={() => { setSelected(item); }} style={styles.result}>
+        renderItem={({ item }) => <Pressable testID={`public-food-${publicFoodId(item)}`} accessibilityRole="button" accessibilityLabel={`${item.name}, ${item.title}, 선택`} onPress={() => { if (onSelectFood) onSelectFood(item); else setSelected(item); }} style={styles.result}>
           <Text style={styles.name}>{item.name}</Text>
           {!!item.manufacturer && <Text style={styles.body}>{item.manufacturer}</Text>}
           <Text style={styles.body}>{[item.category, item.basis && `기준량 ${item.basis}`].filter(Boolean).join(' · ')}</Text>
           <Text style={styles.note}>{item.publisher} · {item.title} · {item.version}</Text>
         </Pressable>}
         ListFooterComponent={more ? <Pressable testID="public-food-more" accessibilityRole="button" disabled={busy} onPress={() => search(true)} style={styles.linkButton}><Text style={styles.link}>더 보기</Text></Pressable> : null} />
-      <Pressable testID="food-search-manual" accessibilityRole="button" accessibilityLabel="직접 입력" onPress={onManual} style={styles.manual}><Text style={styles.link}>직접 입력</Text></Pressable>
+      {onManual && !onSelectFood && <Pressable testID="food-search-manual" accessibilityRole="button" accessibilityLabel="직접 입력" onPress={onManual} style={styles.manual}><Text style={styles.link}>직접 입력</Text></Pressable>}
     </View>
   </SafeAreaView>;
 }
@@ -107,3 +107,4 @@ const styles = StyleSheet.create({
   link: { color: colors.primary, fontSize: 16, fontWeight: '600' },
   manual: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder, minHeight: 54, justifyContent: 'center', marginBottom: 12 },
 });
+

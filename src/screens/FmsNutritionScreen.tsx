@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, BackHandler, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
@@ -13,40 +13,97 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
   const [food, setFood] = useState<FmsFood>();
   const [choosing, setChoosing] = useState(true), [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [listMode, setListMode] = useState<'individual' | 'mixed'>('individual');
+  const [savingId, setSavingId] = useState<string>(), [policyError, setPolicyError] = useState('');
+  const savingPolicy = useRef(false), confirmingPolicy = useRef(false), active = useRef(true);
   const sequence = useRef(0);
   const load = useCallback(async () => {
-    const current = ++sequence.current; setBusy(true); setError('');
+    if (savingPolicy.current) return;
+    const current = ++sequence.current; setBusy(true); setError(''); setPolicyError('');
     try { const values = await client.loadProducts(); if (current === sequence.current) setProducts(values); }
     catch (error) { if (current === sequence.current) setError(error instanceof Error ? error.message : '물품을 불러오지 못했습니다.'); }
     finally { if (current === sequence.current) setBusy(false); }
   }, [client]);
-  useEffect(() => { void load(); return () => { sequence.current++; }; }, [load]);
-  const closePicker = () => { if (food) setChoosing(false); else onBack(); };
+  useEffect(() => { active.current = true; void load(); return () => { active.current = false; sequence.current++; }; }, [load]);
+  const closePicker = () => {
+    if (food && products.some(p => p.id === food.id && p.workspaceUserId === food.workspaceUserId && p.nutritionRegistrationMode === 'mixed')) { setFood(undefined); return; }
+    if (food) setChoosing(false); else onBack();
+  };
   useEffect(() => {
     if (!choosing || food) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
     return () => subscription.remove();
   }, [choosing, food, onBack]);
-  function choose(product: FmsFood) { setFood(product); setChoosing(false); setQuery(''); }
+  function choose(product: FmsFood) {
+    if (savingPolicy.current || product.nutritionRegistrationMode === 'mixed') return;
+    setFood(product); setChoosing(false); setQuery('');
+  }
+  async function saveMode(product: FmsFood, mode: 'individual' | 'mixed') {
+    if (savingPolicy.current || !active.current) return;
+    savingPolicy.current = true;
+    const current = ++sequence.current;
+    setBusy(false); setSavingId(product.id); setPolicyError('');
+    try {
+      const revision = await client.setNutritionRegistrationMode(product, mode);
+      if (current !== sequence.current) return;
+      setProducts(values => values.map(value => value.id === product.id && value.workspaceUserId === product.workspaceUserId
+        ? { ...value, nutritionRegistrationMode: mode, nutritionPolicyRevision: revision } : value));
+      if (food?.id === product.id && mode === 'mixed') { setFood(undefined); setChoosing(true); }
+      else if (food?.id === product.id) setFood(value => value ? { ...value, nutritionRegistrationMode: mode, nutritionPolicyRevision: revision } : value);
+    } catch (cause) {
+      if (current === sequence.current) setPolicyError(cause instanceof Error ? cause.message : '등록 대상 설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      savingPolicy.current = false;
+      if (current === sequence.current) setSavingId(undefined);
+    }
+  }
+  function changeMode(product: FmsFood) {
+    if (savingPolicy.current || confirmingPolicy.current || busy) return;
+    if (product.nutritionRegistrationMode === 'mixed') { void saveMode(product, 'individual'); return; }
+    confirmingPolicy.current = true;
+    Alert.alert('공통 영양정보 등록에서 제외할까요?',
+      '빵·떡처럼 여러 종류가 섞이는 물품에 사용할 수 있습니다. 재고와 배분에는 계속 포함되며, 이미 등록한 영양정보도 보존됩니다. 필요하면 등록 대상으로 되돌릴 수 있습니다.', [
+        { text: '취소', style: 'cancel', onPress: () => { confirmingPolicy.current = false; } },
+        { text: '제외', onPress: () => { confirmingPolicy.current = false; void saveMode(product, 'mixed'); } },
+      ], { onDismiss: () => { confirmingPolicy.current = false; } });
+  }
   const key = query.trim().toLocaleLowerCase();
-  const filtered = products.filter(p => [p.name, p.barcode, p.id, p.brand].some(v => v?.toLocaleLowerCase().includes(key)));
+  const inMode = products.filter(p => (p.nutritionRegistrationMode === 'mixed' ? 'mixed' : 'individual') === listMode);
+  const filtered = inMode.filter(p => [p.name, p.barcode, p.brand].some(v => v?.toLocaleLowerCase().includes(key)));
   const selector = <SafeAreaView testID="section-screen" style={styles.screen}>
     <View testID="fms-product-picker" style={styles.content}>
       <View style={styles.header}>
         <Pressable testID="back-button" accessibilityRole="button" accessibilityLabel="뒤로" onPress={closePicker} style={styles.back}><BackIcon /></Pressable>
         <Text accessibilityRole="header" style={styles.title}>물품 선택</Text>
-        <Pressable testID="fms-products-refresh" accessibilityRole="button" accessibilityLabel="물품 새로고침" disabled={busy} onPress={load} style={styles.back}><Text style={styles.link}>새로고침</Text></Pressable>
+        <Pressable testID="fms-products-refresh" accessibilityRole="button" accessibilityLabel="물품 새로고침" disabled={busy || !!savingId} onPress={load} style={styles.back}><Text style={styles.link}>새로고침</Text></Pressable>
       </View>
       <Text style={styles.body}>영양정보를 등록할 FMS 물품을 선택해 주세요.</Text>
+      <View style={styles.tabs}>
+        {(['individual', 'mixed'] as const).map(mode => <Pressable key={mode} testID={`fms-products-${mode}`} accessibilityRole="tab" accessibilityState={{ selected: listMode === mode }} disabled={!!savingId} onPress={() => { setListMode(mode); setPolicyError(''); }} style={[styles.tab, listMode === mode && styles.activeTab]}>
+          <Text style={[styles.tabText, listMode === mode && styles.activeTabText]}>{mode === 'mixed' ? '등록 제외' : '등록 대상'}</Text>
+        </Pressable>)}
+      </View>
+      {listMode === 'mixed' && <Text style={styles.body}>공통 영양정보 등록에서 제외한 혼합 물품입니다. 재고와 배분에는 계속 포함됩니다.</Text>}
       <TextInput testID="fms-product-search" accessibilityLabel="물품명 또는 바코드 검색" value={query} onChangeText={setQuery} placeholder="물품명 또는 바코드 검색" autoCorrect={false} style={styles.search} />
+      {!!policyError && <Text testID="fms-policy-error" accessibilityRole="alert" style={styles.body}>{policyError}</Text>}
       {busy ? <ActivityIndicator accessibilityLabel="물품 불러오는 중" color={colors.primary} /> : error ? <View accessibilityRole="alert"><Text testID="fms-products-error" style={styles.body}>{error}</Text><Pressable onPress={load} accessibilityRole="button" style={styles.back}><Text style={styles.link}>다시 시도</Text></Pressable></View> :
         <FlatList data={filtered} keyExtractor={p => `${p.workspaceUserId}:${p.id}`} keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.list} ListEmptyComponent={<Text testID="fms-products-empty" style={styles.body}>{products.length ? '검색 결과가 없습니다.' : '등록된 물품이 없습니다. FMS에서 물품을 등록한 뒤 새로고침해 주세요.'}</Text>}
-          renderItem={({ item }) => <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택`} onPress={() => choose(item)} style={styles.product}>
-            <Text style={styles.name}>{item.name}</Text>
-            <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
-            <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
-          </Pressable>} />}
+          contentContainerStyle={styles.list} ListEmptyComponent={<Text testID="fms-products-empty" style={styles.body}>{key ? '검색 결과가 없습니다.' : !products.length ? '등록된 물품이 없습니다. FMS에서 물품을 등록한 뒤 새로고침해 주세요.' : listMode === 'mixed' ? '등록에서 제외한 물품이 없습니다.' : '현재 등록 대상 물품이 없습니다. 등록 제외 목록에서 변경할 수 있습니다.'}</Text>}
+          renderItem={({ item }) => <View style={styles.product}>
+            {listMode === 'mixed' ? <View testID={`fms-product-excluded-${item.id}`} style={styles.productInfo}>
+              <Text style={styles.name}>{item.name}</Text>
+              <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
+              <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
+              <Text style={styles.note}>공통 영양정보 등록 제외</Text>
+            </View> : <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택`} disabled={!!savingId} onPress={() => choose(item)} style={styles.productInfo}>
+              <Text style={styles.name}>{item.name}</Text>
+              <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
+              <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
+            </Pressable>}
+            <Pressable testID={`fms-product-mode-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} ${listMode === 'mixed' ? '등록 대상으로 변경' : '공통 영양정보 등록 제외'}`} disabled={!!savingId} onPress={() => changeMode(item)} style={styles.modeButton}>
+              <Text style={styles.modeLink}>{savingId === item.id ? '저장 중…' : listMode === 'mixed' ? '등록 대상으로 변경' : '공통 영양정보 등록 제외'}</Text>
+            </Pressable>
+          </View>} />}
     </View>
   </SafeAreaView>;
   if (!food) return selector;
@@ -68,6 +125,16 @@ const styles = StyleSheet.create({
   search: { minHeight: 50, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 12, padding: 12, color: colors.text, fontSize: 17 },
   list: { gap: 12, paddingBottom: 32 },
   product: { padding: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, borderRadius: 14, gap: 6 },
+  productInfo: { gap: 6 },
+  modeButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingTop: 4 },
+  modeLink: { color: colors.primary, fontSize: 14 },
+  note: { color: colors.body, fontSize: 13, lineHeight: 21 },
+  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder },
+  tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  activeTab: { borderBottomColor: colors.primary },
+  tabText: { color: colors.body, fontSize: 15 },
+  activeTabText: { color: colors.primary, fontWeight: '600' },
   name: { color: colors.text, fontSize: 18, fontWeight: '700' },
 });
+
 

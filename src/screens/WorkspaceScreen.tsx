@@ -6,6 +6,7 @@ import { colors } from '../theme';
 import { TaskSelectionScreen, tasks } from './TaskSelectionScreen';
 import { FmsNutritionScreen } from './FmsNutritionScreen';
 import { InventoryScreen } from './InventoryScreen';
+import { MealRequestScreen } from './MealRequestScreen';
 
 type Screen = 'home' | TaskId | 'profile' | 'settings' | 'about';
 
@@ -14,7 +15,7 @@ export function WorkspaceScreen({ onLogout }: { onLogout: () => void }) {
   const backTarget = screen === 'settings' || screen === 'about' ? 'profile' : 'home';
 
   useEffect(() => {
-    if (screen === 'home') return;
+    if (screen === 'home' || screen === 'nutrition-calculation') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       setScreen(backTarget);
       return true;
@@ -31,6 +32,8 @@ export function WorkspaceScreen({ onLogout }: { onLogout: () => void }) {
   }
 
   if (screen === 'inventory') return <InventoryScreen onBack={() => setScreen('home')} />;
+
+  if (screen === 'nutrition-calculation') return <MealRequestScreen onBack={() => setScreen('home')} />;
 
   const title = screen === 'profile' ? '프로필'
     : screen === 'settings' ? '설정'
@@ -108,5 +111,6 @@ const styles = StyleSheet.create({
   aboutText: { fontSize: 16, lineHeight: 25, color: colors.body },
   pressed: { opacity: 0.65 },
 });
+
 
 
