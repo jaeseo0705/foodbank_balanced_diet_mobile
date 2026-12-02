@@ -3,6 +3,8 @@ import type { FmsFood } from './nutritionValidation';
 import { readPublicFoods, type PublicFood } from './publicFood';
 import type { NutritionRegistration } from './nutritionNormalization';
 import { readMealContexts, validateMealRequest, type MealContext, type MealRequestDetails } from './mealRequest';
+import { buildDistributionStock, distributionCollections } from './distributionStock';
+import type { DistributionStock } from './distribution.types';
 // Same public client configuration as FMS. Never use a service_role/secret key.
 const baseUrl = 'https://aqbmgufdixxhvtmmrwyp.supabase.co';
 const publicKey = 'sb_publishable_AUZp6KJ0LDAaWrBMIS3n_g_PfrKVRAy';
@@ -112,6 +114,17 @@ export function createFmsClient(onExpired: () => void) {
     if (generation !== current) throw Error('다시 로그인해 주세요.');
     return readPublicFoods(rows);
   }
+  async function loadDistributionInventory(): Promise<DistributionStock> {
+    const jwt = await token(), current = generation, userId = session!.user.id;
+    // All stock events and product nutrition come from the same workspace revision.
+    // This is read-only; making or editing a recommendation never creates a provision.
+    const select = ['revision', ...distributionCollections.map(key => `${key}:payload->records->collections->${key}`)].join(',');
+    const rows = await request(`/rest/v1/fms_states?select=${encodeURIComponent(select)}&user_id=eq.${encodeURIComponent(userId)}`, { token: jwt });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (!Array.isArray(rows) || rows.length > 1) throw Error('FMS 자료 형식을 확인해 주세요.');
+    return rows.length ? buildDistributionStock({ ...rows[0], stockMovements: rows[0].stockMovements ?? [] })
+      : { revision: 0, products: [], lots: [], warnings: [] };
+  }
   async function saveNutrition(food: FmsFood, nutrition: NutritionRegistration, expectedRevision: number) {
     const jwt = await token(), current = generation;
     if (food.workspaceUserId !== session!.user.id) throw Error('현재 계정의 물품을 다시 선택해 주세요.');
@@ -156,7 +169,7 @@ export function createFmsClient(onExpired: () => void) {
     if (!reply || !Number.isSafeInteger(reply.revision) || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 배분 내역을 다시 불러와 주세요.');
     return { revision: reply.revision, updatedAt: reply.updated_at };
   }
-  return { signIn, loadProducts, loadInventory, searchFoods, saveNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, clear };
+  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, clear };
 }
 
 

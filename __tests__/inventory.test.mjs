@@ -95,3 +95,10 @@ test('empty accounts and denied access are handled', async () => {
   } finally { globalThis.fetch = previous; }
 });
 
+// Stock-backed distribution checks share this dependency-free domain-test entry.
+await import('./distributionStock.test.mjs');
+await import('./distributionNutrition.test.mjs');
+await import('./distributionRecommendation.test.mjs');
+await import('./distributionClient.test.mjs');
+
+
