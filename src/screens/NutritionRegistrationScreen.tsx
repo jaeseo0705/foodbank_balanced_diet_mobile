@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
   secondaryLabels: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   secondaryText: { color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '600', flexShrink: 1 },
   searchBadge: { backgroundColor: colors.avatarBackground, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
-  searchBadgeText: { color: colors.primary, fontSize: 11, lineHeight: 16 },
+  searchBadgeText: { color: colors.primary, fontSize: 14, lineHeight: 19 },
   chevron: { color: colors.body, fontSize: 27, fontWeight: '300' },
   ocrSection: { gap: 16, marginBottom: 20 },
   readButton: { minHeight: 56, borderRadius: 16, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 14 },
