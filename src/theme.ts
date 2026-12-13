@@ -3,6 +3,9 @@
 export const colors = {
   background: '#FFFFFF',
   primary: '#596BA1',
+  // Two ends of the login button's gradient.
+  primaryGradientStart: '#5C70AA',
+  primaryGradientEnd: '#53669F',
   // Text grays keep at least 4.5:1 contrast on white and on the card colors below.
   text: '#5C5C5C',
   body: '#666666',
