@@ -1,6 +1,6 @@
 # Foodbank Balanced Diet Mobile
 
-푸드뱅크 업무 개선을 위한 **학습·시연용 모바일 앱**입니다. React Native와 Expo(SDK 57)로 만들었으며 iPhone과 Android에서 실행됩니다.
+푸드뱅크 업무를 위한 **학습·시연용 모바일 앱**입니다. React Native와 Expo(SDK 57)로 만들었으며 iPhone과 Android에서 실행됩니다.
 
 FMS(웹)와 같은 Supabase 계정으로 로그인합니다. 앱은 FMS 자료를 읽어 다음 업무를 돕습니다.
 
