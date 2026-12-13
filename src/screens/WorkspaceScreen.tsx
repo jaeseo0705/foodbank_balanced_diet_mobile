@@ -57,6 +57,7 @@ export function WorkspaceScreen({ onLogout }: { onLogout: () => void }) {
             <BackIcon />
           </Pressable>
           <Text accessibilityRole="header" style={styles.heading}>{title}</Text>
+          <View style={styles.headerBalance} />
         </View>
 
         {screen === 'profile' && (
@@ -100,8 +101,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { width: '100%', maxWidth: 500, flex: 1, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingTop: 20, minHeight: 68 },
-  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: 4 },
-  heading: { fontSize: 23, fontWeight: '700', color: colors.text, flexShrink: 1 },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headerBalance: { width: 44 },
+  heading: { flex: 1, textAlign: 'center', fontSize: 23, fontWeight: '700', color: colors.text },
   profileContent: { paddingHorizontal: 28, paddingTop: 32, paddingBottom: 32 },
   avatar: { alignItems: 'center', paddingBottom: 32 },
   menu: { borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, overflow: 'hidden' },

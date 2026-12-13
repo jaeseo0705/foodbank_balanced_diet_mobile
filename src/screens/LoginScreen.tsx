@@ -129,8 +129,8 @@ export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string
               accessibilityState={{ busy, disabled: busy }}
               style={({ pressed }) => [styles.loginButton, pressed && styles.loginPressed]}
             >
-              <LinearGradient colors={['#5C70AA', '#53669F']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.loginGradient}>
-                {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.loginText}>로그인</Text>}
+              <LinearGradient colors={[colors.primaryGradientStart, colors.primaryGradientEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.loginGradient}>
+                {busy ? <ActivityIndicator color={colors.background} /> : <Text style={styles.loginText}>로그인</Text>}
               </LinearGradient>
             </Pressable>
 
@@ -164,7 +164,7 @@ export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  screen: { flex: 1, backgroundColor: '#FFFFFF' },
+  screen: { flex: 1, backgroundColor: colors.background },
   scroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 24 },
   content: { width: '100%', maxWidth: 460, paddingHorizontal: 24 },
   hero: { alignItems: 'center', justifyContent: 'center' },
@@ -192,20 +192,20 @@ const styles = StyleSheet.create({
     width: 23, height: 23, borderRadius: 5, borderWidth: 1.3,
     borderColor: colors.inputBorder, justifyContent: 'center', alignItems: 'center',
   },
-  checkboxChecked: { backgroundColor: '#586AA7', borderColor: '#586AA7' },
+  checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   rememberText: { color: colors.body, fontSize: 17, fontWeight: '600', flexShrink: 1 },
   loginButton: { marginTop: 18, borderRadius: 12, overflow: 'hidden' },
   loginGradient: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 20 },
-  loginText: { fontSize: 24, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.3 },
+  loginText: { fontSize: 24, fontWeight: '700', color: colors.background, letterSpacing: 0.3 },
   recoveryButton: { alignSelf: 'flex-end', marginTop: 21, paddingVertical: 12, paddingHorizontal: 5, minHeight: 44 },
   recoveryText: { color: colors.body, fontSize: 16, fontWeight: '600', textAlign: 'right' },
   pressed: { opacity: 0.65 },
   loginPressed: { opacity: 0.85 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(35, 44, 68, 0.25)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  modalCard: { width: '100%', maxWidth: 360, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 24 },
-  modalTitle: { fontSize: 19, fontWeight: '700', color: '#4F608E' },
+  modalCard: { width: '100%', maxWidth: 360, backgroundColor: colors.background, borderRadius: 18, padding: 24 },
+  modalTitle: { fontSize: 19, fontWeight: '700', color: colors.text },
   modalText: { marginTop: 16, fontSize: 16, lineHeight: 25, color: colors.body },
   modalClose: { alignSelf: 'flex-end', paddingHorizontal: 18, paddingVertical: 12, marginTop: 16, minHeight: 44 },
-  modalCloseText: { color: '#53669F', fontSize: 17, fontWeight: '700' },
+  modalCloseText: { color: colors.primary, fontSize: 17, fontWeight: '700' },
 });
 

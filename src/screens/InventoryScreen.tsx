@@ -39,8 +39,8 @@ export function InventoryScreen({ onBack }: { onBack: () => void }) {
       </View>
       <TextInput testID="inventory-search" accessibilityLabel="재고 물품명 또는 바코드 검색" placeholder="물품명 또는 바코드 검색" placeholderTextColor={colors.body} value={query} onChangeText={setQuery} autoCorrect={false} style={styles.search} />
       <View style={styles.filter}>
-        <Text style={styles.body}>재고 있는 물품만</Text>
-        <Switch testID="inventory-stock-only" accessibilityLabel="재고 있는 물품만" value={stockOnly} onValueChange={setStockOnly} trackColor={{ true: colors.primary }} />
+        <Text style={styles.body}>재고 없는 물품 제외</Text>
+        <Switch testID="inventory-stock-only" accessibilityLabel="재고 없는 물품 제외" value={stockOnly} onValueChange={setStockOnly} trackColor={{ true: colors.primary }} />
       </View>
       {busy ? <View style={styles.status}><ActivityIndicator accessibilityLabel="재고 불러오는 중" color={colors.primary} /><Text style={styles.body}>재고를 불러오고 있습니다.</Text></View>
         : error ? <View style={styles.status} accessibilityRole="alert"><Text testID="inventory-error" style={styles.body}>{error}</Text><Pressable accessibilityRole="button" accessibilityLabel="재고 다시 시도" onPress={() => { void load(); }} style={styles.retry}><Text style={styles.link}>다시 시도</Text></Pressable></View>
