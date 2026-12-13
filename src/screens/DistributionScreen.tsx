@@ -5,7 +5,7 @@ import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
 import { defaultDistributionQuantity, recommendDistribution, reviewDistribution } from '../lib/distributionRecommendation';
 import type { DistributionLot, DistributionMetric, DistributionOptions, DistributionProduct, DistributionResult, DistributionStock } from '../lib/distribution.types';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
 const today = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
 const number = (value: number) => value.toLocaleString('ko-KR', { maximumFractionDigits: 6 });
@@ -167,17 +167,17 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
       {busy ? <View style={styles.status}><ActivityIndicator accessibilityLabel="배분용 재고 불러오는 중" color={colors.primary} /><Text style={styles.body}>보관장소와 기한별 남은 재고를 확인하고 있습니다.</Text></View> : loadError ? <View style={styles.status}><Text testID="distribution-load-error" accessibilityRole="alert" style={styles.body}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => { void load(); }} style={styles.linkButton}><Text style={styles.link}>다시 시도</Text></Pressable></View> : <FlatList ref={list} data={lots} keyExtractor={lot => lot.id} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={styles.list}
         ListHeaderComponent={<View style={styles.form}>
           <View style={styles.inputRow}>
-            <Field label="배분 인원 (명)"><TextInput testID="distribution-recipients" editable={!working} accessibilityLabel="배분 인원" placeholder="인원 입력" value={recipients} keyboardType="number-pad" maxLength={6} onChangeText={value => { setRecipients(value); invalidate(); }} style={styles.input} /></Field>
+            <Field label="배분 인원 (명)"><TextInput placeholderTextColor={colors.placeholder} testID="distribution-recipients" editable={!working} accessibilityLabel="배분 인원" placeholder="인원 입력" value={recipients} keyboardType="number-pad" maxLength={6} onChangeText={value => { setRecipients(value); invalidate(); }} style={styles.input} /></Field>
             <Field label="목표 품목 수"><TextInput testID="distribution-item-count" editable={!working} accessibilityLabel="공통 품목 수" value={maxItems} keyboardType="number-pad" maxLength={2} onChangeText={value => { setMaxItems(value); invalidate(); }} style={styles.input} /></Field>
           </View>
-          <Field label="배분일"><TextInput testID="distribution-date" editable={!working} accessibilityLabel="배분일, 연월일" placeholder="YYYY-MM-DD" value={day} maxLength={10} autoCorrect={false} onChangeText={value => { setDay(value); invalidate(); }} style={styles.input} /></Field>
+          <Field label="배분일"><TextInput placeholderTextColor={colors.placeholder} testID="distribution-date" editable={!working} accessibilityLabel="배분일, 연월일" placeholder="YYYY-MM-DD" value={day} maxLength={10} autoCorrect={false} onChangeText={value => { setDay(value); invalidate(); }} style={styles.input} /></Field>
           <Pressable testID="distribution-advanced" accessibilityRole="button" accessibilityState={{ expanded: advanced }} onPress={() => setAdvanced(value => !value)} style={styles.linkButton}><Text style={styles.link}>추천 조건 {advanced ? '접기' : '더 보기'}</Text></Pressable>
           {advanced && <View style={styles.form}>
             <Field label="기한 임박 기준 (일)"><TextInput testID="distribution-near-days" editable={!working} accessibilityLabel="기한 임박 기준 일수" value={nearDays} keyboardType="number-pad" maxLength={3} onChangeText={value => { setNearDays(value); invalidate(); }} style={styles.input} /></Field>
             <Text style={styles.sectionTitle}>꾸러미 1인당 영양목표 (선택)</Text>
             <View style={styles.inputRow}>
-              <Field label="열량 (kcal)"><TextInput testID="distribution-energy-target" editable={!working} accessibilityLabel="꾸러미 열량 목표, 선택" placeholder="선택 입력" value={energyTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setEnergyTarget(value); invalidate(); }} style={styles.input} /></Field>
-              <Field label="단백질 (g)"><TextInput testID="distribution-protein-target" editable={!working} accessibilityLabel="꾸러미 단백질 목표, 선택" placeholder="선택 입력" value={proteinTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setProteinTarget(value); invalidate(); }} style={styles.input} /></Field>
+              <Field label="열량 (kcal)"><TextInput placeholderTextColor={colors.placeholder} testID="distribution-energy-target" editable={!working} accessibilityLabel="꾸러미 열량 목표, 선택" placeholder="선택 입력" value={energyTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setEnergyTarget(value); invalidate(); }} style={styles.input} /></Field>
+              <Field label="단백질 (g)"><TextInput placeholderTextColor={colors.placeholder} testID="distribution-protein-target" editable={!working} accessibilityLabel="꾸러미 단백질 목표, 선택" placeholder="선택 입력" value={proteinTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setProteinTarget(value); invalidate(); }} style={styles.input} /></Field>
             </View>
           </View>}
           {!!notice && <Text testID="distribution-notice" accessibilityRole="alert" style={styles.note}>{notice}</Text>}
@@ -218,7 +218,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
           <View style={styles.selectorHeading}>
             <Text style={styles.sectionTitle}>우선 출고 물품 (선택)</Text>
             {priority.length > 0 && <Pressable testID="distribution-clear-priority" accessibilityRole="button" disabled={working} onPress={() => { setPriority([]); invalidate(); }} style={styles.linkButton}><Text style={styles.link}>우선 출고 선정 {priority.length}건 해제</Text></Pressable>}
-            <TextInput testID="distribution-stock-query" editable={!working} accessibilityLabel="배분 물품명, 바코드 또는 보관장소 검색" placeholder="물품명 · 바코드 · 보관장소 검색" value={query} onChangeText={setQuery} autoCorrect={false} style={styles.input} />
+            <TextInput placeholderTextColor={colors.placeholder} testID="distribution-stock-query" editable={!working} accessibilityLabel="배분 물품명, 바코드 또는 보관장소 검색" placeholder="물품명 · 바코드 · 보관장소 검색" value={query} onChangeText={setQuery} autoCorrect={false} style={styles.input} />
           </View>
         </View>}
         ListEmptyComponent={<Text testID="distribution-stock-empty" style={styles.note}>{key ? '검색 결과가 없습니다.' : '현재 남은 재고가 없습니다.'}</Text>}
@@ -238,7 +238,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
             {result && product && !reason && !result.rows.some(row => row.productId === product.id) && <View style={styles.addSection}>
               <Text style={styles.note}>직접 추가할 1인당 수량 ({product.unit})</Text>
               <View style={styles.lineHeading}>
-                <TextInput testID={`distribution-add-quantity-${lot.id}`} accessibilityLabel={`${product.name} 직접 추가할 1인당 수량, ${product.unit}`} placeholder="자동 계산" editable={!working && !editDirty} keyboardType="decimal-pad" maxLength={19} value={addDrafts[product.id] ?? ''} onChangeText={value => { setAddDrafts(previous => ({ ...previous, [product.id]: value })); setError(''); }} style={[styles.input, styles.quantityInput]} />
+                <TextInput placeholderTextColor={colors.placeholder} testID={`distribution-add-quantity-${lot.id}`} accessibilityLabel={`${product.name} 직접 추가할 1인당 수량, ${product.unit}`} placeholder="자동 계산" editable={!working && !editDirty} keyboardType="decimal-pad" maxLength={19} value={addDrafts[product.id] ?? ''} onChangeText={value => { setAddDrafts(previous => ({ ...previous, [product.id]: value })); setError(''); }} style={[styles.input, styles.quantityInput]} />
                 <Pressable testID={`distribution-add-${lot.id}`} accessibilityRole="button" accessibilityLabel={`${product.name} 꾸러미에 직접 추가`} accessibilityState={{ disabled: editDirty || working }} disabled={editDirty || working} onPress={() => addProduct(product)} style={[styles.linkButton, (editDirty || working) && styles.disabled]}><Text style={styles.link}>꾸러미에 직접 추가</Text></Pressable>
               </View>
               <Text style={styles.note}>비워 두면 재고와 배분 인원에 맞춰 수량을 계산합니다.</Text>
@@ -265,21 +265,21 @@ const styles = StyleSheet.create({
   body: { color: colors.body, fontSize: 15, lineHeight: 23 }, note: { color: colors.body, fontSize: 14, lineHeight: 22 },
   link: { color: colors.primary, fontSize: 15, fontWeight: '600', lineHeight: 23 }, linkButton: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
-  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700', lineHeight: 26 },
+  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700', lineHeight: 26, borderTopWidth: 1.5, borderTopColor: colors.ink, paddingTop: 12, marginTop: 4 },
   field: { gap: 6, flex: 1 }, inputRow: { flexDirection: 'row', gap: 12 },
-  input: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, padding: 12, color: colors.text, fontSize: 16 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, color: colors.text, fontSize: 16 },
   list: { paddingBottom: 24 }, form: { gap: 16 }, lineHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   status: { paddingTop: 32, alignItems: 'center', gap: 16 },
-  results: { gap: 14, paddingTop: 12 }, resultRow: { gap: 10, paddingBottom: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder },
+  results: { gap: 14, paddingTop: 12 }, resultRow: { gap: 10, paddingBottom: 16, borderBottomWidth: 1, borderColor: colors.divider },
   quantityInput: { width: 100 }, nutrition: { gap: 8, paddingVertical: 12 },
-  selectorHeading: { gap: 10, paddingTop: 16 }, lot: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder, paddingVertical: 12 },
+  selectorHeading: { gap: 10, paddingTop: 16 }, lot: { borderBottomWidth: 1, borderColor: colors.divider, paddingVertical: 12 },
   lotPress: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 12 }, lotText: { flex: 1, gap: 4 },
   check: { width: 24, height: 24, borderRadius: 6, borderWidth: 1, borderColor: colors.inputBorder, alignItems: 'center', justifyContent: 'center' },
   checked: { backgroundColor: colors.primary, borderColor: colors.primary }, checkText: { color: colors.background, fontWeight: '700' },
   addSection: { marginLeft: 36, gap: 6, paddingTop: 8 },
-  bottom: { paddingVertical: 10, gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder },
-  primary: { minHeight: 52, backgroundColor: colors.primary, borderRadius: 14, alignItems: 'center', justifyContent: 'center', padding: 12 },
+  bottom: { paddingVertical: 10, gap: 8, borderTopWidth: 1, borderColor: colors.divider },
+  primary: { minHeight: 52, backgroundColor: colors.primary, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', padding: 12 },
   primaryText: { color: colors.background, fontSize: 17, fontWeight: '700' },
-  secondary: { minHeight: 48, borderWidth: 1, borderColor: colors.primary, borderRadius: 12, alignItems: 'center', justifyContent: 'center', padding: 10 },
+  secondary: { minHeight: 48, borderWidth: 1, borderColor: colors.primary, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', padding: 10 },
   disabled: { opacity: 0.45 },
 });

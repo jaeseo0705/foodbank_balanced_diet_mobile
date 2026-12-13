@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon, ProfileAvatar, type TaskId } from '../components/TaskIcons';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 import { TaskSelectionScreen, tasks } from './TaskSelectionScreen';
 import { FmsNutritionScreen } from './FmsNutritionScreen';
 import { InventoryScreen } from './InventoryScreen';
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
   heading: { flex: 1, textAlign: 'center', fontSize: 23, fontWeight: '700', color: colors.text },
   profileContent: { paddingHorizontal: 28, paddingTop: 32, paddingBottom: 32 },
   avatar: { alignItems: 'center', paddingBottom: 32 },
-  menu: { borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, overflow: 'hidden' },
+  menu: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, overflow: 'hidden' },
   menuRow: { minHeight: 58, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   separator: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.cardBorder },
   menuLabel: { color: colors.text, fontSize: 17 },

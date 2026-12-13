@@ -7,7 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckIcon, EyeIcon } from '../components/Icons';
 import { NutritionIllustration } from '../components/NutritionIllustration';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
 export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string, password: string) => Promise<void>; message?: string }) {
   const [username, setUsername] = useState('');
@@ -56,7 +56,7 @@ export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string
                 value={username}
                 onChangeText={setUsername}
                 placeholder="이메일"
-                placeholderTextColor={colors.body}
+                placeholderTextColor={colors.placeholder}
                 style={styles.input}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -75,7 +75,7 @@ export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string
                   value={password}
                   onChangeText={setPassword}
                   placeholder="비밀번호"
-                  placeholderTextColor={colors.body}
+                  placeholderTextColor={colors.placeholder}
                   style={styles.passwordInput}
                   secureTextEntry={!showPassword}
                   keyboardType={Platform.OS === 'ios' ? 'ascii-capable' : 'default'}
@@ -170,13 +170,13 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', justifyContent: 'center' },
   fields: { gap: 14, marginHorizontal: 5 },
   input: {
-    borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12,
+    borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control,
     minHeight: 54, paddingHorizontal: 16, paddingVertical: 13,
     color: colors.text, fontSize: 18, fontWeight: '600',
   },
   passwordField: {
     flexDirection: 'row', alignItems: 'center', borderWidth: 1,
-    borderColor: colors.inputBorder, borderRadius: 12, minHeight: 54,
+    borderColor: colors.inputBorder, borderRadius: radius.control, minHeight: 54,
   },
   passwordInput: {
     flex: 1, minWidth: 0, minHeight: 52, paddingLeft: 16,
@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
   },
   checkboxChecked: { backgroundColor: colors.primary, borderColor: colors.primary },
   rememberText: { color: colors.body, fontSize: 17, fontWeight: '600', flexShrink: 1 },
-  loginButton: { marginTop: 18, borderRadius: 12, overflow: 'hidden' },
+  loginButton: { marginTop: 18, borderRadius: radius.control, overflow: 'hidden' },
   loginGradient: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 20 },
   loginText: { fontSize: 24, fontWeight: '700', color: colors.background, letterSpacing: 0.3 },
   recoveryButton: { alignSelf: 'flex-end', marginTop: 21, paddingVertical: 12, paddingHorizontal: 5, minHeight: 44 },
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.65 },
   loginPressed: { opacity: 0.85 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(35, 44, 68, 0.25)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  modalCard: { width: '100%', maxWidth: 360, backgroundColor: colors.background, borderRadius: 18, padding: 24 },
+  modalCard: { width: '100%', maxWidth: 360, backgroundColor: colors.background, borderRadius: radius.dialog, padding: 24 },
   modalTitle: { fontSize: 19, fontWeight: '700', color: colors.text },
   modalText: { marginTop: 16, fontSize: 16, lineHeight: 25, color: colors.body },
   modalClose: { alignSelf: 'flex-end', paddingHorizontal: 18, paddingVertical: 12, marginTop: 16, minHeight: 44 },

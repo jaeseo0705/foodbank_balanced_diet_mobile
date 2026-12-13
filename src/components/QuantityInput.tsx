@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { TextInputProps } from 'react-native';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
 // Keep drafts intact; validate when the user submits instead of dropping keystrokes.
 export function QuantityInput(props: TextInputProps) {
-  return <TextInput {...props} inputMode="decimal" keyboardType="decimal-pad" autoComplete="off"
+  return <TextInput placeholderTextColor={colors.placeholder} {...props} inputMode="decimal" keyboardType="decimal-pad" autoComplete="off"
     textContentType="none" autoCorrect={false} spellCheck={false} placeholder="" />;
 }
 const units = ['g', 'kg', 'mL', 'L'];
@@ -44,11 +44,11 @@ export function UnitPicker({ value, onChange, id }: { value: string; onChange: (
 }
 const styles = StyleSheet.create({
   container: { width: 100, flexShrink: 0 },
-  button: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.inputBorder, backgroundColor: colors.background },
+  button: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 12, borderRadius: radius.control, borderWidth: 1, borderColor: colors.inputBorder, backgroundColor: colors.background },
   text: { color: colors.text, fontSize: 17, flexShrink: 1 }, arrow: { color: colors.body, fontSize: 14 },
   backdrop: { flex: 1, backgroundColor: 'rgba(31,40,65,0.25)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  dialog: { width: '100%', maxWidth: 320, backgroundColor: colors.background, borderRadius: 18, padding: 20, gap: 4 },
+  dialog: { width: '100%', maxWidth: 320, backgroundColor: colors.background, borderRadius: radius.dialog, padding: 20, gap: 4 },
   title: { color: colors.text, fontSize: 20, fontWeight: '700', marginBottom: 12 },
   option: { minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.cardBorder },
-  customInput: { minHeight: 46, padding: 12, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, color: colors.text, fontSize: 17 },
+  customInput: { minHeight: 46, padding: 12, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, color: colors.text, fontSize: 17 },
 });

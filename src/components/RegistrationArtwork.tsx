@@ -1,11 +1,9 @@
-import Svg, { Circle, Ellipse, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { colors } from '../theme';
 
 export function RegistrationArtwork({ size }: { size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 280 280" aria-hidden>
-      <Ellipse cx={139} cy={146} rx={116} ry={78} fill={colors.avatarBackground} opacity={0.65} transform="rotate(-12 139 146)" />
-      <Ellipse cx={140} cy={261} rx={75} ry={7} fill={colors.avatarBorder} opacity={0.42} />
       <Path d="M62 20H44v18M218 20h18v18M44 220v18h18M236 220v18h-18" fill="none" stroke={colors.primary} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
       <Rect x={78} y={29} width={124} height={212} rx={25} fill={colors.avatarBackground} stroke={colors.primary} strokeWidth={3} />
       <Rect x={82} y={54} width={116} height={158} fill={colors.cardTop} />

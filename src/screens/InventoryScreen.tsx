@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
 import type { InventoryItem } from '../lib/fmsInventory';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
 export function InventoryScreen({ onBack }: { onBack: () => void }) {
   const client = useFmsCloud();
@@ -37,7 +37,7 @@ export function InventoryScreen({ onBack }: { onBack: () => void }) {
         <Text accessibilityRole="header" style={styles.title}>재고 현황</Text>
         <Pressable testID="inventory-refresh" accessibilityRole="button" accessibilityLabel="재고 새로고침" disabled={busy} accessibilityState={{ disabled: busy }} onPress={() => { void load(); }} style={[styles.headerButton, styles.refresh]}><Text style={[styles.link, busy && styles.disabled]}>새로고침</Text></Pressable>
       </View>
-      <TextInput testID="inventory-search" accessibilityLabel="재고 물품명 또는 바코드 검색" placeholder="물품명 또는 바코드 검색" placeholderTextColor={colors.body} value={query} onChangeText={setQuery} autoCorrect={false} style={styles.search} />
+      <TextInput testID="inventory-search" accessibilityLabel="재고 물품명 또는 바코드 검색" placeholder="물품명 또는 바코드 검색" placeholderTextColor={colors.placeholder} value={query} onChangeText={setQuery} autoCorrect={false} style={styles.search} />
       <View style={styles.filter}>
         <Text style={styles.body}>재고 없는 물품 제외</Text>
         <Switch testID="inventory-stock-only" accessibilityLabel="재고 없는 물품 제외" value={stockOnly} onValueChange={setStockOnly} trackColor={{ true: colors.primary }} />
@@ -68,16 +68,16 @@ const styles = StyleSheet.create({
   title: { flex: 1, color: colors.text, fontSize: 23, fontWeight: '700', textAlign: 'center' },
   link: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.5 },
-  search: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, padding: 12, fontSize: 17, color: colors.text },
+  search: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, fontSize: 17, color: colors.text },
   filter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   body: { color: colors.body, fontSize: 15, lineHeight: 23 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   updated: { color: colors.body, fontSize: 14, lineHeight: 23 },
   list: { gap: 12, paddingBottom: 32 },
-  card: { padding: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, borderRadius: 14, gap: 6 },
+  card: { padding: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, borderRadius: radius.card, gap: 6 },
   name: { color: colors.text, fontSize: 18, fontWeight: '700' },
   quantityRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 8 },
-  quantity: { color: colors.primary, fontSize: 22, fontWeight: '700', flexShrink: 1 },
+  quantity: { color: colors.text, fontSize: 21, fontWeight: '700', flexShrink: 1 },
   status: { paddingTop: 32, alignItems: 'center', gap: 16 },
   retry: { minHeight: 48, padding: 12, justifyContent: 'center' },
   empty: { color: colors.body, fontSize: 16, textAlign: 'center', paddingVertical: 32 },

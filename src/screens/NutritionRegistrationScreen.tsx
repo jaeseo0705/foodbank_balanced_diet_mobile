@@ -7,7 +7,7 @@ import { FmsFoodSummary } from '../components/FmsFoodSummary';
 import { NutritionReview } from '../components/NutritionReview';
 import { BackIcon } from '../components/TaskIcons';
 import { RegistrationActionIcon, RegistrationArtwork, type RegistrationMethod } from '../components/RegistrationArtwork';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 import { selectNutritionPhoto, type PhotoMethod } from '../lib/nutritionPhoto';
 import { recognizeNutritionText } from '../lib/ocr';
 import { OcrError, type OcrResult } from '../lib/ocr.types';
@@ -324,31 +324,31 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', justifyContent: 'center' },
   actions: { gap: 18 },
   secondaryAction: { flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingHorizontal: 8, paddingVertical: 12, gap: 12 },
-  secondaryDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.cardBorder, marginTop: -18 },
+  secondaryDivider: { borderTopWidth: 1, borderTopColor: colors.divider, marginTop: -18 },
   secondaryIcon: { width: 26, height: 26, alignItems: 'center', justifyContent: 'center', transform: [{ scale: 0.8 }] },
   secondaryLabels: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   secondaryText: { color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '600', flexShrink: 1 },
-  searchBadge: { backgroundColor: colors.avatarBackground, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 },
-  searchBadgeText: { color: colors.primary, fontSize: 14, lineHeight: 19 },
-  chevron: { color: colors.body, fontSize: 27, fontWeight: '300' },
+  searchBadge: {},
+  searchBadgeText: { color: colors.accentText, fontSize: 14, lineHeight: 19, fontWeight: '600' },
+  chevron: { color: '#A0A6B2', fontSize: 27, fontWeight: '300' },
   ocrSection: { gap: 16, marginBottom: 20 },
-  readButton: { minHeight: 56, borderRadius: 16, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 14 },
+  readButton: { minHeight: 56, borderRadius: radius.control, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 14 },
   readButtonText: { color: colors.background, fontSize: 19, fontWeight: '700' },
-  resultCard: { borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 20, gap: 12 },
+  resultCard: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 20, gap: 12 },
   resultTitle: { color: colors.text, fontSize: 19, fontWeight: '700' },
   resultHint: { color: colors.body, fontSize: 16, lineHeight: 25 },
   resultText: { color: colors.text, fontSize: 17, lineHeight: 28 },
   removePhoto: { minHeight: 44, padding: 12, alignSelf: 'center', justifyContent: 'center' },
   removePhotoText: { color: colors.text, fontSize: 16, fontWeight: '600' },
-  action: { borderRadius: 17, backgroundColor: colors.cardTop, shadowColor: colors.shadow, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.08, shadowRadius: 8, elevation: 2 },
-  primaryShadow: { shadowOpacity: 0.12 },
-  actionSurface: { flexDirection: 'row', alignItems: 'center', minHeight: 66, paddingHorizontal: 24, paddingVertical: 16, gap: 18, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 17 },
+  action: { borderRadius: radius.control, backgroundColor: colors.background },
+  primaryShadow: {},
+  actionSurface: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', minHeight: 52, paddingHorizontal: 20, paddingVertical: 10, gap: 10, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control },
   primaryBorder: { borderColor: colors.primary },
-  actionText: { flex: 1, color: colors.text, fontSize: 20, lineHeight: 28, fontWeight: '700', includeFontPadding: false },
+  actionText: { flexShrink: 1, color: colors.text, fontSize: 17, lineHeight: 24, fontWeight: '700', includeFontPadding: false },
   primaryText: { color: colors.background },
   pressed: { opacity: 0.72 },
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(35,44,68,0.25)', padding: 24 },
-  modalCard: { width: '100%', maxWidth: 360, backgroundColor: colors.background, borderRadius: 18, padding: 24 },
+  modalCard: { width: '100%', maxWidth: 360, backgroundColor: colors.background, borderRadius: radius.dialog, padding: 24 },
   modalTitle: { color: colors.text, fontSize: 19, fontWeight: '700' },
   modalText: { color: colors.body, fontSize: 16, lineHeight: 25, marginTop: 16 },
   close: { minHeight: 44, padding: 12, marginTop: 16, alignSelf: 'flex-end' },

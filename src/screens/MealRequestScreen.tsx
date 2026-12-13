@@ -5,7 +5,7 @@ import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
 import { estimateMixedPortion, summarizeMixedLine, validateMealRequest, type MealContext, type MealLine, type MealRequestDetails, type MixedPortion } from '../lib/mealRequest';
 import type { NutritionValue } from '../lib/nutrition.types';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 import { FoodSearchScreen } from './FoodSearchScreen';
 
 const emptyDetails = (): MealRequestDetails => ({ schemaVersion: 1, portions: [] });
@@ -115,7 +115,7 @@ export function MealRequestScreen({ onBack }: { onBack: () => void }) {
         {header}
         <Text style={styles.body}>식단을 요청한 이용자의 제공 내역을 선택해 주세요. FMS에서 확정한 개인 제공 내역이 표시됩니다.</Text>
         <Text style={styles.note}>현재는 식단에 사용할 물품 정보를 저장하는 단계입니다. 식단 자동 구성 기능은 준비 중입니다.</Text>
-        <TextInput testID="meal-context-query" accessibilityLabel="이용자 또는 제공일 검색" placeholder="이용자 또는 제공일 검색" value={query} onChangeText={setQuery} autoCorrect={false} style={styles.input} />
+        <TextInput placeholderTextColor={colors.placeholder} testID="meal-context-query" accessibilityLabel="이용자 또는 제공일 검색" placeholder="이용자 또는 제공일 검색" value={query} onChangeText={setQuery} autoCorrect={false} style={styles.input} />
         {busy ? <ActivityIndicator accessibilityLabel="제공 내역 불러오는 중" color={colors.primary} /> : error ? <View style={styles.notice}>{status}<Pressable testID="meal-context-retry" accessibilityRole="button" onPress={() => { void load(); }} style={styles.linkButton}><Text style={styles.link}>다시 시도</Text></Pressable></View> :
           <FlatList data={rows} keyExtractor={row => row.provisionId} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
             ListEmptyComponent={<Text testID="meal-context-empty" style={styles.body}>{contexts.length ? '검색 결과가 없습니다.' : '확정된 개인 제공 내역이 없습니다. FMS에서 제공 내역을 확정한 뒤 새로고침해 주세요.'}</Text>}
@@ -166,13 +166,13 @@ function PortionEditor({ portion, number, unit, disabled, onChange, onSearch, on
   try { estimate = estimateMixedPortion(portion); } catch { estimate = { status: 'unknown', reason: '중량과 유사 식품을 확인해 주세요.' }; }
   return <View testID={`meal-portion-${portion.id}`} style={styles.portion}>
     <View style={styles.lineHeading}><Text style={styles.name}>세부 물품 {number}</Text><Pressable testID={`meal-remove-${portion.id}`} accessibilityRole="button" accessibilityLabel={`세부 물품 ${number} 삭제`} disabled={disabled} onPress={onRemove} style={styles.linkButton}><Text style={styles.link}>삭제</Text></Pressable></View>
-    <TextInput testID={`meal-name-${portion.id}`} accessibilityLabel={`세부 물품 ${number} 이름, 선택 입력`} placeholder="이름, 모르면 비워 두세요" value={portion.name} maxLength={100} editable={!disabled} onChangeText={name => onChange({ name })} style={styles.input} />
+    <TextInput placeholderTextColor={colors.placeholder} testID={`meal-name-${portion.id}`} accessibilityLabel={`세부 물품 ${number} 이름, 선택 입력`} placeholder="이름, 모르면 비워 두세요" value={portion.name} maxLength={100} editable={!disabled} onChangeText={name => onChange({ name })} style={styles.input} />
     <View style={styles.kinds}>{kinds.map(kind => <Pressable key={kind.value} testID={`meal-kind-${portion.id}-${kind.value}`} accessibilityRole="radio" accessibilityLabel={kind.label} accessibilityState={{ selected: portion.kind === kind.value, disabled }} disabled={disabled} onPress={() => onChange({ kind: kind.value })} style={[styles.kind, portion.kind === kind.value && styles.kindSelected]}><Text style={styles.kindText}>{kind.label}</Text></Pressable>)}</View>
     <Text style={styles.note}>대략적인 유형입니다. 선택만으로 영양값을 정하지 않습니다.</Text>
     <Text style={styles.body}>수량 ({unit})</Text>
     <TextInput testID={`meal-quantity-${portion.id}`} accessibilityLabel={`세부 물품 ${number} 수량, ${unit}`} value={portion.quantity} keyboardType="decimal-pad" editable={!disabled} maxLength={19} onChangeText={quantity => onChange({ quantity })} style={styles.input} />
     <Text style={styles.body}>위 수량 전체의 중량 (g, 선택)</Text>
-    <TextInput testID={`meal-weight-${portion.id}`} accessibilityLabel={`세부 물품 ${number} 전체 중량, 그램, 선택 입력`} placeholder="확인할 수 있을 때만 입력" value={portion.weightG} keyboardType="decimal-pad" editable={!disabled} maxLength={19} onChangeText={weightG => onChange({ weightG })} style={styles.input} />
+    <TextInput placeholderTextColor={colors.placeholder} testID={`meal-weight-${portion.id}`} accessibilityLabel={`세부 물품 ${number} 전체 중량, 그램, 선택 입력`} placeholder="확인할 수 있을 때만 입력" value={portion.weightG} keyboardType="decimal-pad" editable={!disabled} maxLength={19} onChangeText={weightG => onChange({ weightG })} style={styles.input} />
     <Pressable testID={`meal-reference-${portion.id}`} accessibilityRole="button" accessibilityLabel={`세부 물품 ${number} 유사 식품 검색`} disabled={disabled} onPress={onSearch} style={styles.linkButton}><Text style={styles.link}>{portion.reference ? '유사 식품 변경' : '유사 식품 검색, 선택'}</Text></Pressable>
     {portion.reference && <View style={styles.notice}>
       <Text style={styles.body}>참고 식품: {portion.reference.name}</Text>
@@ -198,21 +198,21 @@ const styles = StyleSheet.create({
   body: { color: colors.body, fontSize: 15, lineHeight: 23 },
   note: { color: colors.body, fontSize: 14, lineHeight: 22 },
   name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
-  sectionTitle: { color: colors.text, fontSize: 19, fontWeight: '700', paddingTop: 8 },
+  sectionTitle: { color: colors.text, fontSize: 19, fontWeight: '700', paddingTop: 12, marginTop: 4, borderTopWidth: 1.5, borderTopColor: colors.ink },
   link: { color: colors.primary, fontSize: 15, fontWeight: '600', lineHeight: 23 },
   linkButton: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   list: { gap: 12, paddingBottom: 32 },
-  contextRow: { paddingVertical: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder, gap: 8 },
+  contextRow: { paddingVertical: 18, borderBottomWidth: 1, borderColor: colors.divider, gap: 8 },
   line: { paddingVertical: 16, gap: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder },
   lineHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   notice: { gap: 6 },
   portion: { gap: 10, paddingLeft: 14, borderLeftWidth: 2, borderColor: colors.cardBorder },
-  input: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, padding: 12, color: colors.text, fontSize: 16 },
+  input: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, color: colors.text, fontSize: 16 },
   kinds: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  kind: { paddingHorizontal: 12, minHeight: 40, justifyContent: 'center', borderRadius: 20, backgroundColor: colors.cardTop },
-  kindSelected: { backgroundColor: colors.avatarBackground, borderWidth: 1, borderColor: colors.primary },
-  kindText: { color: colors.primary, fontSize: 14 },
-  primary: { minHeight: 54, borderRadius: 14, padding: 14, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
+  kind: { paddingHorizontal: 12, minHeight: 40, justifyContent: 'center', borderRadius: radius.control, backgroundColor: colors.background, borderWidth: 1, borderColor: colors.inputBorder },
+  kindSelected: { backgroundColor: colors.avatarBackground, borderWidth: 1.5, borderColor: colors.primary },
+  kindText: { color: colors.text, fontSize: 14 },
+  primary: { minHeight: 54, borderRadius: radius.control, padding: 14, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
   primaryText: { color: colors.background, fontSize: 16, fontWeight: '700' },
   disabled: { opacity: 0.6 },
 });

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { searchNutrients } from '../lib/nutrientCatalog';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
 export function NutrientPicker({ selectedCodes, onSelect, onClose }: {
   selectedCodes: ReadonlySet<string>; onSelect: (code: string) => void; onClose: () => void;
@@ -22,7 +22,7 @@ export function NutrientPicker({ selectedCodes, onSelect, onClose }: {
             </Pressable>
           </View>
           <TextInput testID="nutrient-search" accessibilityLabel="영양성분 검색" value={query} onChangeText={setQuery}
-            placeholder="성분명 검색 · 예: 식이섬유" placeholderTextColor={colors.body} autoCorrect={false}
+            placeholder="성분명 검색 · 예: 식이섬유" placeholderTextColor={colors.placeholder} autoCorrect={false}
             style={styles.search} clearButtonMode="while-editing" />
           <FlatList data={options} keyExtractor={item => item.code} keyboardShouldPersistTaps="handled"
             style={styles.list} contentContainerStyle={styles.listContent}
@@ -47,12 +47,12 @@ export function NutrientPicker({ selectedCodes, onSelect, onClose }: {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(31,40,65,0.25)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24 },
-  sheet: { width: '100%', maxWidth: 420, maxHeight: '100%', flexShrink: 1, backgroundColor: colors.background, borderRadius: 20, padding: 20, gap: 14 },
+  sheet: { width: '100%', maxWidth: 420, maxHeight: '100%', flexShrink: 1, backgroundColor: colors.background, borderRadius: radius.dialog, padding: 20, gap: 14 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   title: { color: colors.text, fontSize: 21, fontWeight: '700' },
   close: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
   actionText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
-  search: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, padding: 12, color: colors.text, fontSize: 17 },
+  search: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, color: colors.text, fontSize: 17 },
   list: { flexShrink: 1, minHeight: 80, maxHeight: 380 },
   listContent: { paddingBottom: 4 },
   row: { minHeight: 52, borderBottomWidth: 1, borderBottomColor: colors.cardBorder, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, gap: 10 },

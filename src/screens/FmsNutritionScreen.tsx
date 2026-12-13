@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
 import type { FmsFood } from '../lib/nutritionValidation';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 import { NutritionRegistrationScreen } from './NutritionRegistrationScreen';
 
 export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
@@ -84,7 +84,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
         </Pressable>)}
       </View>
       {listMode === 'mixed' && <Text style={styles.body}>공통 영양정보 등록에서 제외한 혼합 물품입니다. 재고와 배분에는 계속 포함됩니다.</Text>}
-      <TextInput testID="fms-product-search" accessibilityLabel="물품명 또는 바코드 검색" value={query} onChangeText={setQuery} placeholder="물품명 또는 바코드 검색" autoCorrect={false} style={styles.search} />
+      <TextInput placeholderTextColor={colors.placeholder} testID="fms-product-search" accessibilityLabel="물품명 또는 바코드 검색" value={query} onChangeText={setQuery} placeholder="물품명 또는 바코드 검색" autoCorrect={false} style={styles.search} />
       {!!policyError && <Text testID="fms-policy-error" accessibilityRole="alert" style={styles.body}>{policyError}</Text>}
       {busy ? <ActivityIndicator accessibilityLabel="물품 불러오는 중" color={colors.primary} /> : error ? <View accessibilityRole="alert"><Text testID="fms-products-error" style={styles.body}>{error}</Text><Pressable onPress={load} accessibilityRole="button" style={styles.back}><Text style={styles.link}>다시 시도</Text></Pressable></View> :
         <FlatList data={filtered} keyExtractor={p => `${p.workspaceUserId}:${p.id}`} keyboardShouldPersistTaps="handled"
@@ -122,18 +122,18 @@ const styles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center', fontSize: 23, fontWeight: '700', color: colors.text },
   link: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   body: { color: colors.body, fontSize: 15, lineHeight: 23 },
-  search: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, padding: 12, color: colors.text, fontSize: 17 },
+  search: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, color: colors.text, fontSize: 17 },
   list: { gap: 12, paddingBottom: 32 },
-  product: { padding: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, borderRadius: 14, gap: 6 },
+  product: { padding: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, borderRadius: radius.card, gap: 6 },
   productInfo: { gap: 6 },
   modeButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingTop: 4 },
-  modeLink: { color: colors.primary, fontSize: 14 },
+  modeLink: { color: colors.accentText, fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },
   note: { color: colors.body, fontSize: 14, lineHeight: 22 },
-  tabs: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder },
+  tabs: { flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.divider },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent' },
-  activeTab: { borderBottomColor: colors.primary },
+  activeTab: { borderBottomColor: colors.ink },
   tabText: { color: colors.body, fontSize: 15 },
-  activeTabText: { color: colors.primary, fontWeight: '600' },
+  activeTabText: { color: colors.text, fontWeight: '700' },
   name: { color: colors.text, fontSize: 18, fontWeight: '700' },
 });
 

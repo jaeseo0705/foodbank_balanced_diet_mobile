@@ -1,6 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 import type { OcrLine } from '../lib/ocr.types';
 import type { NutritionLabelResult, NutritionValue } from '../lib/nutrition.types';
 import { describeNutritionBasis, orderNutritionValues } from '../lib/nutritionReview';
@@ -27,7 +27,7 @@ function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChang
         <Text style={styles.name}>{item.name}</Text>
         <QuantityInput testID={id} accessibilityLabel={`${item.name} 함량`} value={value}
           editable={!locked} onChangeText={onChange}
-          placeholderTextColor={colors.body} style={[styles.input, locked && styles.inputLocked]} />
+          placeholderTextColor={colors.placeholder} style={[styles.input, locked && styles.inputLocked]} />
         <Text style={styles.unit}>{unit}</Text>
         {(item.operator || operator) && <Pressable accessibilityRole="button" accessibilityLabel={`${item.name} 범위 수정`} disabled={locked}
           onPress={() => setEditingBound(true)} style={styles.bound}><Text style={styles.body}>{bound || '범위 없음'}</Text></Pressable>}
@@ -175,7 +175,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           </View>
           {entryMode !== 'reference' && <><Text style={styles.body}>영양정보 기준</Text>
           <View style={styles.basisOptions}>{[['총 내용량당', 'total'], ['100 g당', '100g'], ['100 mL당', '100ml']].map(([label, id]) => <Pressable key={id} testID={`basis-${id}`} accessibilityRole="button" onPress={() => setBasisText(label)} style={styles.choice}><Text style={styles.editText}>{label}</Text></Pressable>)}</View>
-          <TextInput testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
+          <TextInput placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
             placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} /></>}
         </View>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
@@ -221,7 +221,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
             <UnitPicker id="nutrition-package-unit" value={draftUnit} onChange={setDraftUnit} />
           </View>
           <Text style={styles.body}>영양정보 기준</Text>
-          <TextInput testID="nutrition-basis-text" accessibilityLabel="영양정보 기준" value={draftBasis} onChangeText={setDraftBasis}
+          <TextInput placeholderTextColor={colors.placeholder} testID="nutrition-basis-text" accessibilityLabel="영양정보 기준" value={draftBasis} onChangeText={setDraftBasis}
             placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
           <Text style={styles.hint}>영양성분표에 적힌 기준과 함량을 그대로 등록합니다.</Text>
           <View style={styles.summary}>
@@ -250,7 +250,7 @@ const styles = StyleSheet.create({
   attribution: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder, paddingTop: 12, gap: 4 },
   manualFields: { gap: 8 },
   basisOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  card: { borderRadius: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 18, gap: 12 },
+  card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 18, gap: 12 },
   title: { color: colors.text, fontSize: 21, fontWeight: '700' },
   subtitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginTop: 8 },
   body: { color: colors.text, fontSize: 16, lineHeight: 25 },
@@ -262,24 +262,24 @@ const styles = StyleSheet.create({
   quantityLine: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'nowrap' },
   valueLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   name: { color: colors.text, fontSize: 17, fontWeight: '600', flexGrow: 1, flexBasis: 90 },
-  input: { minWidth: 76, maxWidth: 130, minHeight: 46, padding: 10, color: colors.text, fontSize: 18, borderColor: colors.inputBorder, borderWidth: 1, borderRadius: 10, backgroundColor: colors.background, textAlign: 'right' },
+  input: { minWidth: 76, maxWidth: 130, minHeight: 46, padding: 10, color: colors.text, fontSize: 18, borderColor: colors.inputBorder, borderWidth: 1, borderRadius: radius.control, backgroundColor: colors.background, textAlign: 'right' },
   inputLocked: { backgroundColor: 'transparent', borderColor: 'transparent' },
   unit: { color: colors.text, fontSize: 16, minWidth: 28 },
   bound: { minHeight: 44, justifyContent: 'center' },
   choice: { borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 8, padding: 10 },
-  addNutrient: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.cardBorder, marginTop: 8 },
+  addNutrient: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control, borderWidth: 1, borderColor: colors.cardBorder, marginTop: 8 },
   addedActions: { flexDirection: 'row', alignSelf: 'flex-end', gap: 12 },
   smallAction: { minHeight: 44, justifyContent: 'center' },
   removeText: { color: colors.body, fontSize: 14 },
   registration: { gap: 10 },
-  register: { minHeight: 56, borderRadius: 16, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  register: { minHeight: 56, borderRadius: radius.control, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
   registerText: { color: colors.background, fontSize: 20, fontWeight: '700' },
-  cancel: { minHeight: 56, borderRadius: 16, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
+  cancel: { minHeight: 56, borderRadius: radius.control, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center' },
   cancelText: { color: colors.primary, fontSize: 20, fontWeight: '700' },
   registrationHint: { color: colors.body, textAlign: 'center', fontSize: 14, lineHeight: 22 },
   backdrop: { flex: 1, backgroundColor: 'rgba(31,40,65,0.25)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  modal: { width: '100%', maxWidth: 420, borderRadius: 20, backgroundColor: colors.background, padding: 24, gap: 14 },
-  basisInput: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, padding: 10, color: colors.text, fontSize: 17 },
+  modal: { width: '100%', maxWidth: 420, borderRadius: radius.dialog, backgroundColor: colors.background, padding: 24, gap: 14 },
+  basisInput: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 10, color: colors.text, fontSize: 17 },
 });
 
 

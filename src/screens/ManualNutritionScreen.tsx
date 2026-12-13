@@ -6,7 +6,7 @@ import { FmsFoodSummary } from '../components/FmsFoodSummary';
 import { NutritionReview } from '../components/NutritionReview';
 import { createManualNutrition } from '../lib/manualNutrition';
 import type { FmsFood } from '../lib/nutritionValidation';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
 export function ManualNutritionScreen({ onBack, food, onChangeFood, onSaved }: { onSaved?: (revision: number) => void; onBack: () => void; food?: FmsFood; onChangeFood?: () => void }) {
   const [result] = useState(createManualNutrition);
@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
   back: { width: 44, minHeight: 44, justifyContent: 'center' },
   title: { flex: 1, color: colors.text, textAlign: 'center', fontSize: 23, fontWeight: '700' },
   label: { color: colors.text, fontSize: 17, fontWeight: '600' },
-  input: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, padding: 12, fontSize: 17, color: colors.text },
+  input: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, fontSize: 17, color: colors.text },
 });
 
 

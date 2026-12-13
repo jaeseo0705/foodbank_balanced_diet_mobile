@@ -6,7 +6,7 @@ import { NutritionReview } from '../components/NutritionReview';
 import { useFmsCloud } from '../context/FmsCloudContext';
 import { publicFoodId, publicFoodNutrition, type PublicFood } from '../lib/publicFood';
 import type { FmsFood } from '../lib/nutritionValidation';
-import { colors } from '../theme';
+import { colors, radius } from '../theme';
 
 export function FoodSearchScreen({ onBack, onManual, food, onSaved, onSelectFood }: { onSaved?: (revision: number) => void; onBack: () => void; onManual?: () => void; food?: FmsFood; onSelectFood?: (food: PublicFood) => void }) {
   const client = useFmsCloud();
@@ -68,7 +68,7 @@ export function FoodSearchScreen({ onBack, onManual, food, onSaved, onSelectFood
       {header}
       <Text style={styles.body}>공공 DB 5종에서 식품명으로 검색합니다. 물품과 종류·조리 상태가 비슷한 식품을 선택해 주세요.</Text>
       <View style={styles.searchLine}>
-        <TextInput testID="public-food-query" accessibilityLabel="유사 식품명 검색" value={query} onChangeText={changeQuery} placeholder="예: 고구마, 삶은 달걀" maxLength={100} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { void search(); }} style={styles.input} />
+        <TextInput placeholderTextColor={colors.placeholder} testID="public-food-query" accessibilityLabel="유사 식품명 검색" value={query} onChangeText={changeQuery} placeholder="예: 고구마, 삶은 달걀" maxLength={100} autoCorrect={false} returnKeyType="search" onSubmitEditing={() => { void search(); }} style={styles.input} />
         <Pressable testID="public-food-search" accessibilityRole="button" accessibilityLabel="검색" disabled={busy} onPress={() => search()} style={styles.primary}><Text style={styles.primaryText}>검색</Text></Pressable>
       </View>
       {error !== '' && <View accessibilityRole="alert"><Text testID="food-search-error" style={styles.body}>{error}</Text><Pressable testID="public-food-retry" accessibilityRole="button" onPress={() => search(rows.length > 0)} style={styles.linkButton}><Text style={styles.link}>다시 시도</Text></Pressable></View>}
@@ -95,8 +95,8 @@ const styles = StyleSheet.create({
   back: { width: 44, minHeight: 48, justifyContent: 'center' },
   title: { flex: 1, textAlign: 'center', color: colors.text, fontSize: 23, fontWeight: '700' },
   searchLine: { flexDirection: 'row', gap: 10 },
-  input: { flex: 1, minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, padding: 12, color: colors.text, fontSize: 16 },
-  primary: { minWidth: 64, borderRadius: 12, backgroundColor: colors.primary, padding: 12, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, color: colors.text, fontSize: 16 },
+  primary: { minWidth: 64, borderRadius: radius.control, backgroundColor: colors.primary, padding: 12, alignItems: 'center', justifyContent: 'center' },
   primaryText: { color: colors.background, fontSize: 16, fontWeight: '700' },
   list: { gap: 12, paddingBottom: 16 },
   result: { borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder, paddingVertical: 16, gap: 7 },
