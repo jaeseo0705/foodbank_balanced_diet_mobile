@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 21, fontWeight: '700' },
   close: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center' },
   actionText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
-  search: { minHeight: 48, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 10, padding: 12, color: colors.text, fontSize: 17 },
+  search: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, padding: 12, color: colors.text, fontSize: 17 },
   list: { flexShrink: 1, minHeight: 80, maxHeight: 380 },
   listContent: { paddingBottom: 4 },
   row: { minHeight: 52, borderBottomWidth: 1, borderBottomColor: colors.cardBorder, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, gap: 10 },

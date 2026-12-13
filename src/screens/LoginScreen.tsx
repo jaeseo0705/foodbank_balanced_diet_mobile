@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CheckIcon, EyeIcon } from '../components/Icons';
 import { NutritionIllustration } from '../components/NutritionIllustration';
+import { colors } from '../theme';
 
 export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string, password: string) => Promise<void>; message?: string }) {
   const [username, setUsername] = useState('');
@@ -55,7 +56,7 @@ export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string
                 value={username}
                 onChangeText={setUsername}
                 placeholder="이메일"
-                placeholderTextColor="#777777"
+                placeholderTextColor={colors.body}
                 style={styles.input}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -74,7 +75,7 @@ export function LoginScreen({ onLogin, message = '' }: { onLogin: (email: string
                   value={password}
                   onChangeText={setPassword}
                   placeholder="비밀번호"
-                  placeholderTextColor="#777777"
+                  placeholderTextColor={colors.body}
                   style={styles.passwordInput}
                   secureTextEntry={!showPassword}
                   keyboardType={Platform.OS === 'ios' ? 'ascii-capable' : 'default'}
@@ -169,18 +170,18 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', justifyContent: 'center' },
   fields: { gap: 14, marginHorizontal: 5 },
   input: {
-    borderWidth: 1, borderColor: '#C1C7D5', borderRadius: 12,
+    borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12,
     minHeight: 54, paddingHorizontal: 16, paddingVertical: 13,
-    color: '#666666', fontSize: 18, fontWeight: '600',
+    color: colors.text, fontSize: 18, fontWeight: '600',
   },
   passwordField: {
     flexDirection: 'row', alignItems: 'center', borderWidth: 1,
-    borderColor: '#C1C7D5', borderRadius: 12, minHeight: 54,
+    borderColor: colors.inputBorder, borderRadius: 12, minHeight: 54,
   },
   passwordInput: {
     flex: 1, minWidth: 0, minHeight: 52, paddingLeft: 16,
     paddingRight: 4, paddingVertical: 13, fontSize: 18,
-    fontWeight: '600', color: '#666666',
+    fontWeight: '600', color: colors.text,
   },
   eyeButton: { width: 50, minHeight: 52, justifyContent: 'center', alignItems: 'center' },
   rememberRow: {
@@ -189,21 +190,21 @@ const styles = StyleSheet.create({
   },
   checkbox: {
     width: 23, height: 23, borderRadius: 5, borderWidth: 1.3,
-    borderColor: '#AEB8D0', justifyContent: 'center', alignItems: 'center',
+    borderColor: colors.inputBorder, justifyContent: 'center', alignItems: 'center',
   },
   checkboxChecked: { backgroundColor: '#586AA7', borderColor: '#586AA7' },
-  rememberText: { color: '#777777', fontSize: 17, fontWeight: '600', flexShrink: 1 },
+  rememberText: { color: colors.body, fontSize: 17, fontWeight: '600', flexShrink: 1 },
   loginButton: { marginTop: 18, borderRadius: 12, overflow: 'hidden' },
   loginGradient: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 20 },
   loginText: { fontSize: 24, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.3 },
   recoveryButton: { alignSelf: 'flex-end', marginTop: 21, paddingVertical: 12, paddingHorizontal: 5, minHeight: 44 },
-  recoveryText: { color: '#777777', fontSize: 16, fontWeight: '600', textAlign: 'right' },
+  recoveryText: { color: colors.body, fontSize: 16, fontWeight: '600', textAlign: 'right' },
   pressed: { opacity: 0.65 },
   loginPressed: { opacity: 0.85 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(35, 44, 68, 0.25)', justifyContent: 'center', alignItems: 'center', padding: 24 },
   modalCard: { width: '100%', maxWidth: 360, backgroundColor: '#FFFFFF', borderRadius: 18, padding: 24 },
   modalTitle: { fontSize: 19, fontWeight: '700', color: '#4F608E' },
-  modalText: { marginTop: 16, fontSize: 16, lineHeight: 25, color: '#666666' },
+  modalText: { marginTop: 16, fontSize: 16, lineHeight: 25, color: colors.body },
   modalClose: { alignSelf: 'flex-end', paddingHorizontal: 18, paddingVertical: 12, marginTop: 16, minHeight: 44 },
   modalCloseText: { color: '#53669F', fontSize: 17, fontWeight: '700' },
 });

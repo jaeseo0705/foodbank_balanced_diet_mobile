@@ -34,7 +34,7 @@ const styles = StyleSheet.create({
   back: { width: 44, minHeight: 44, justifyContent: 'center' },
   title: { flex: 1, color: colors.text, textAlign: 'center', fontSize: 23, fontWeight: '700' },
   label: { color: colors.text, fontSize: 17, fontWeight: '600' },
-  input: { minHeight: 50, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 12, padding: 12, fontSize: 17, color: colors.text },
+  input: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 12, padding: 12, fontSize: 17, color: colors.text },
 });
 
 

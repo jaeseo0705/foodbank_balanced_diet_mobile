@@ -44,11 +44,11 @@ export function UnitPicker({ value, onChange, id }: { value: string; onChange: (
 }
 const styles = StyleSheet.create({
   container: { width: 100, flexShrink: 0 },
-  button: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.background },
+  button: { minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.inputBorder, backgroundColor: colors.background },
   text: { color: colors.text, fontSize: 17, flexShrink: 1 }, arrow: { color: colors.body, fontSize: 14 },
   backdrop: { flex: 1, backgroundColor: 'rgba(31,40,65,0.25)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   dialog: { width: '100%', maxWidth: 320, backgroundColor: colors.background, borderRadius: 18, padding: 20, gap: 4 },
   title: { color: colors.text, fontSize: 20, fontWeight: '700', marginBottom: 12 },
   option: { minHeight: 48, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: colors.cardBorder },
-  customInput: { minHeight: 46, padding: 12, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: 10, color: colors.text, fontSize: 17 },
+  customInput: { minHeight: 46, padding: 12, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 10, color: colors.text, fontSize: 17 },
 });
