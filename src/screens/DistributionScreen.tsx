@@ -174,7 +174,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
           <Pressable testID="distribution-advanced" accessibilityRole="button" accessibilityState={{ expanded: advanced }} onPress={() => setAdvanced(value => !value)} style={styles.linkButton}><Text style={styles.link}>추천 조건 {advanced ? '접기' : '더 보기'}</Text></Pressable>
           {advanced && <View style={styles.form}>
             <Field label="기한 임박 기준 (일)"><TextInput testID="distribution-near-days" editable={!working} accessibilityLabel="기한 임박 기준 일수" value={nearDays} keyboardType="number-pad" maxLength={3} onChangeText={value => { setNearDays(value); invalidate(); }} style={styles.input} /></Field>
-            <Text style={styles.sectionTitle}>꾸러미 1인당 영양목표 (선택)</Text>
+            <Text style={[styles.sectionTitle, styles.subsectionLine]}>꾸러미 1인당 영양목표 (선택)</Text>
             <View style={styles.inputRow}>
               <Field label="열량 (kcal)"><TextInput placeholderTextColor={colors.placeholder} testID="distribution-energy-target" editable={!working} accessibilityLabel="꾸러미 열량 목표, 선택" placeholder="선택 입력" value={energyTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setEnergyTarget(value); invalidate(); }} style={styles.input} /></Field>
               <Field label="단백질 (g)"><TextInput placeholderTextColor={colors.placeholder} testID="distribution-protein-target" editable={!working} accessibilityLabel="꾸러미 단백질 목표, 선택" placeholder="선택 입력" value={proteinTarget} keyboardType="decimal-pad" maxLength={12} onChangeText={value => { setProteinTarget(value); invalidate(); }} style={styles.input} /></Field>
@@ -266,6 +266,8 @@ const styles = StyleSheet.create({
   link: { color: colors.primary, fontSize: 15, fontWeight: '600', lineHeight: 23 }, linkButton: { minHeight: 44, justifyContent: 'center', paddingVertical: 8 },
   name: { color: colors.text, fontSize: 17, fontWeight: '700', flexShrink: 1 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '700', lineHeight: 26, borderTopWidth: 1.5, borderTopColor: colors.ink, paddingTop: 12, marginTop: 4 },
+  // Inside the condition form the heading only needs a light divider.
+  subsectionLine: { borderTopWidth: 1, borderTopColor: colors.divider },
   field: { gap: 6, flex: 1 }, inputRow: { flexDirection: 'row', gap: 12 },
   input: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, color: colors.text, fontSize: 16 },
   list: { paddingBottom: 24 }, form: { gap: 16 }, lineHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },

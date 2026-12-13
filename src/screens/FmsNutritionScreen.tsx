@@ -61,7 +61,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
     if (savingPolicy.current || confirmingPolicy.current || busy) return;
     if (product.nutritionRegistrationMode === 'mixed') { void saveMode(product, 'individual'); return; }
     confirmingPolicy.current = true;
-    Alert.alert('공통 영양정보 등록에서 제외할까요?',
+    Alert.alert('영양정보 등록에서 제외할까요?',
       '빵·떡처럼 여러 종류가 섞이는 물품에 사용할 수 있습니다. 재고와 배분에는 계속 포함되며, 이미 등록한 영양정보도 보존됩니다. 필요하면 등록 대상으로 되돌릴 수 있습니다.', [
         { text: '취소', style: 'cancel', onPress: () => { confirmingPolicy.current = false; } },
         { text: '제외', onPress: () => { confirmingPolicy.current = false; void saveMode(product, 'mixed'); } },
@@ -83,7 +83,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
           <Text style={[styles.tabText, listMode === mode && styles.activeTabText]}>{mode === 'mixed' ? '등록 제외' : '등록 대상'}</Text>
         </Pressable>)}
       </View>
-      {listMode === 'mixed' && <Text style={styles.body}>공통 영양정보 등록에서 제외한 혼합 물품입니다. 재고와 배분에는 계속 포함됩니다.</Text>}
+      {listMode === 'mixed' && <Text style={styles.body}>영양정보 등록에서 제외한 혼합 물품입니다. 재고와 배분에는 계속 포함됩니다.</Text>}
       <TextInput placeholderTextColor={colors.placeholder} testID="fms-product-search" accessibilityLabel="물품명 또는 바코드 검색" value={query} onChangeText={setQuery} placeholder="물품명 또는 바코드 검색" autoCorrect={false} style={styles.search} />
       {!!policyError && <Text testID="fms-policy-error" accessibilityRole="alert" style={styles.body}>{policyError}</Text>}
       {busy ? <ActivityIndicator accessibilityLabel="물품 불러오는 중" color={colors.primary} /> : error ? <View accessibilityRole="alert"><Text testID="fms-products-error" style={styles.body}>{error}</Text><Pressable onPress={load} accessibilityRole="button" style={styles.back}><Text style={styles.link}>다시 시도</Text></Pressable></View> :
@@ -94,14 +94,14 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
               <Text style={styles.name}>{item.name}</Text>
               <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
               <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
-              <Text style={styles.note}>공통 영양정보 등록 제외</Text>
+              <Text style={styles.note}>영양정보 등록 제외</Text>
             </View> : <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택`} disabled={!!savingId} onPress={() => choose(item)} style={styles.productInfo}>
               <Text style={styles.name}>{item.name}</Text>
               <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
               <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
             </Pressable>}
-            <Pressable testID={`fms-product-mode-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} ${listMode === 'mixed' ? '등록 대상으로 변경' : '공통 영양정보 등록 제외'}`} disabled={!!savingId} onPress={() => changeMode(item)} style={styles.modeButton}>
-              <Text style={styles.modeLink}>{savingId === item.id ? '저장 중…' : listMode === 'mixed' ? '등록 대상으로 변경' : '공통 영양정보 등록 제외'}</Text>
+            <Pressable testID={`fms-product-mode-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} ${listMode === 'mixed' ? '등록 대상으로 변경' : '영양정보 등록 제외'}`} disabled={!!savingId} onPress={() => changeMode(item)} style={styles.modeButton}>
+              <Text style={styles.modeLink}>{savingId === item.id ? '저장 중…' : listMode === 'mixed' ? '등록 대상으로 변경' : '영양정보 등록 제외'}</Text>
             </Pressable>
           </View>} />}
     </View>
