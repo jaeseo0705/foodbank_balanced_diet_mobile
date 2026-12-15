@@ -1,4 +1,5 @@
 import './loadTypescript.mjs';
+import './registeredNutrition.test.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const { createFmsClient } = await import('../src/lib/fmsCloud.ts');
@@ -59,3 +60,4 @@ test('a save reply after logout is rejected', async () => {
     await assert.rejects(pending, /로그인/);
   } finally { global.fetch = old; }
 });
+

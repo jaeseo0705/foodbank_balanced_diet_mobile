@@ -92,6 +92,7 @@ export function createFmsClient(onExpired: () => void) {
       return { id: String(p.id), name: p.name, workspaceUserId: userId,
         barcode: String(p.barcode ?? ''), category: String(p.category ?? ''), unit: String(p.unit ?? ''), brand: String(p.brand ?? ''), nutritionRevision: Number.isSafeInteger(p.nutritionRevision) && p.nutritionRevision >= 0 ? p.nutritionRevision : 0,
         nutritionRegistrationMode: p.nutritionRegistrationMode === 'mixed' ? 'mixed' : 'individual',
+        ...(p.nutrition !== undefined && p.nutrition !== null ? { nutrition: p.nutrition } : {}),
         nutritionPolicyRevision: Number.isSafeInteger(p.nutritionPolicyRevision) && p.nutritionPolicyRevision >= 0 ? p.nutritionPolicyRevision : 0 };
     });
   }

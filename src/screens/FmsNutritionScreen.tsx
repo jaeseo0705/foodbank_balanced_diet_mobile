@@ -6,11 +6,15 @@ import { useFmsCloud } from '../context/FmsCloudContext';
 import type { FmsFood } from '../lib/nutritionValidation';
 import { colors, radius } from '../theme';
 import { NutritionRegistrationScreen } from './NutritionRegistrationScreen';
+import { RegisteredNutritionScreen } from './RegisteredNutritionScreen';
+import { hasRegisteredNutrition, readRegisteredNutrition, registeredBasisLabel, registeredDateLabel, registrationKind } from '../lib/registeredNutrition';
 
 export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
   const client = useFmsCloud();
   const [products, setProducts] = useState<FmsFood[]>([]);
   const [food, setFood] = useState<FmsFood>();
+  const [section, setSection] = useState<'register' | 'browse'>('register');
+  const [viewing, setViewing] = useState<string>();
   const [choosing, setChoosing] = useState(true), [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [listMode, setListMode] = useState<'individual' | 'mixed'>('individual');
@@ -30,10 +34,10 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
     if (food) setChoosing(false); else onBack();
   };
   useEffect(() => {
-    if (!choosing || food) return;
+    if (!choosing || food || viewing) return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { onBack(); return true; });
     return () => subscription.remove();
-  }, [choosing, food, onBack]);
+  }, [choosing, food, viewing, onBack]);
   function choose(product: FmsFood) {
     if (savingPolicy.current || product.nutritionRegistrationMode === 'mixed') return;
     setFood(product); setChoosing(false); setQuery('');
@@ -76,28 +80,43 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
       ], { onDismiss: () => { confirmingPolicy.current = false; } });
   }
   const key = query.trim().toLocaleLowerCase();
-  const inMode = products.filter(p => (p.nutritionRegistrationMode === 'mixed' ? 'mixed' : 'individual') === listMode);
+  const inMode = products.filter(p => section === 'browse' ? hasRegisteredNutrition(p) : (p.nutritionRegistrationMode === 'mixed' ? 'mixed' : 'individual') === listMode);
   const filtered = inMode.filter(p => [p.name, p.barcode, p.brand].some(v => v?.toLocaleLowerCase().includes(key)));
+  const viewed = products.find(product => `${product.workspaceUserId}:${product.id}` === viewing);
+  useEffect(() => { if (viewing && !busy && !error && !viewed) setViewing(undefined); }, [viewing, viewed, busy, error]);
   const selector = <SafeAreaView testID="section-screen" style={styles.screen}>
     <View testID="fms-product-picker" style={styles.content}>
       <View style={styles.header}>
         <Pressable testID="back-button" accessibilityRole="button" accessibilityLabel="뒤로" onPress={closePicker} style={styles.back}><BackIcon /></Pressable>
-        <Text accessibilityRole="header" style={styles.title}>물품 선택</Text>
+        <Text accessibilityRole="header" style={styles.title}>{food ? '물품 선택' : '영양성분 등록'}</Text>
         <Pressable testID="fms-products-refresh" accessibilityRole="button" accessibilityLabel="물품 새로고침" disabled={busy || !!savingId} onPress={load} style={styles.back}><Text style={styles.link}>새로고침</Text></Pressable>
       </View>
-      <Text style={styles.body}>영양정보를 등록할 FMS 물품을 선택해 주세요.</Text>
-      <View style={styles.tabs}>
+      {!food && <View style={styles.tabs}>
+        {(['register', 'browse'] as const).map(value => <Pressable key={value} testID={`nutrition-section-${value}`} accessibilityRole="tab" accessibilityState={{ selected: section === value }} disabled={!!savingId} onPress={() => { setSection(value); setQuery(''); setPolicyError(''); }} style={[styles.tab, section === value && styles.activeTab]}>
+          <Text style={[styles.tabText, section === value && styles.activeTabText]}>{value === 'register' ? '등록' : '조회'}</Text>
+        </Pressable>)}
+      </View>}
+      {section === 'register' && <Text style={styles.body}>영양정보를 등록할 FMS 물품을 선택해 주세요.</Text>}
+      {section === 'register' && <View style={styles.tabs}>
         {(['individual', 'mixed'] as const).map(mode => <Pressable key={mode} testID={`fms-products-${mode}`} accessibilityRole="tab" accessibilityState={{ selected: listMode === mode }} disabled={!!savingId} onPress={() => { setListMode(mode); setPolicyError(''); }} style={[styles.tab, listMode === mode && styles.activeTab]}>
           <Text style={[styles.tabText, listMode === mode && styles.activeTabText]}>{mode === 'mixed' ? '등록 제외' : '등록 대상'}</Text>
         </Pressable>)}
-      </View>
-      {listMode === 'mixed' && <Text style={styles.body}>영양정보 등록에서 제외한 혼합 물품입니다. 재고와 배분에는 계속 포함됩니다.</Text>}
+      </View>}
+      {section === 'register' && listMode === 'mixed' && <Text style={styles.body}>영양정보 등록에서 제외한 혼합 물품입니다. 재고와 배분에는 계속 포함됩니다.</Text>}
       <TextInput placeholderTextColor={colors.placeholder} testID="fms-product-search" accessibilityLabel="물품명 또는 바코드 검색" value={query} onChangeText={setQuery} placeholder="물품명 또는 바코드 검색" autoCorrect={false} style={styles.search} />
       {!!policyError && <Text testID="fms-policy-error" accessibilityRole="alert" style={styles.body}>{policyError}</Text>}
+      {section === 'browse' && !busy && !error && <Text testID="registered-nutrition-count" style={styles.body}>등록된 물품 {filtered.length}</Text>}
       {busy ? <ActivityIndicator accessibilityLabel="물품 불러오는 중" color={colors.primary} /> : error ? <View accessibilityRole="alert"><Text testID="fms-products-error" style={styles.body}>{error}</Text><Pressable onPress={load} accessibilityRole="button" style={styles.back}><Text style={styles.link}>다시 시도</Text></Pressable></View> :
         <FlatList data={filtered} keyExtractor={p => `${p.workspaceUserId}:${p.id}`} keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.list} ListEmptyComponent={<Text testID="fms-products-empty" style={styles.body}>{key ? '검색 결과가 없습니다.' : !products.length ? '등록된 물품이 없습니다. FMS에서 물품을 등록한 뒤 새로고침해 주세요.' : listMode === 'mixed' ? '등록에서 제외한 물품이 없습니다.' : '현재 등록 대상 물품이 없습니다. 등록 제외 목록에서 변경할 수 있습니다.'}</Text>}
-          renderItem={({ item }) => <View style={styles.product}>
+          contentContainerStyle={styles.list} ListEmptyComponent={<Text testID="fms-products-empty" style={styles.body}>{key ? '검색 결과가 없습니다.' : section === 'browse' ? '등록된 영양정보가 없습니다.' : !products.length ? '등록된 물품이 없습니다. FMS에서 물품을 등록한 뒤 새로고침해 주세요.' : listMode === 'mixed' ? '등록에서 제외한 물품이 없습니다.' : '현재 등록 대상 물품이 없습니다. 등록 제외 목록에서 변경할 수 있습니다.'}</Text>}
+          renderItem={({ item }) => section === 'browse' ? <Pressable testID={`registered-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 영양정보 조회`} onPress={() => setViewing(`${item.workspaceUserId}:${item.id}`)} style={styles.product}>
+            <Text style={styles.name}>{item.name}</Text>
+            <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
+            {(() => { const saved = readRegisteredNutrition(item.nutrition); return saved ? <>
+              <Text style={styles.body}>{registeredBasisLabel(saved)}</Text>
+              <Text style={styles.note}>{registrationKind(saved)} · {registeredDateLabel(saved.savedAt)}</Text>
+            </> : <Text style={styles.note}>영양정보 확인 필요</Text>; })()}
+          </Pressable> : <View style={styles.product}>
             {listMode === 'mixed' ? <View testID={`fms-product-excluded-${item.id}`} style={styles.productInfo}>
               <Text style={styles.name}>{item.name}</Text>
               <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
@@ -114,6 +133,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
           </View>} />}
     </View>
   </SafeAreaView>;
+  if (section === 'browse' && viewed) return <RegisteredNutritionScreen key={`${viewed.workspaceUserId}:${viewed.id}:${viewed.nutritionRevision}`} food={viewed} onBack={() => setViewing(undefined)} onSaved={() => { setViewing(undefined); void load(); }} />;
   if (!food) return selector;
   return <View style={styles.screen}>
     <NutritionRegistrationScreen onNutritionSaved={finishRegistration} key={`${food.workspaceUserId}:${food.id}`} food={food} onChangeFood={() => { setChoosing(true); void load(); }} onBack={() => { setFood(undefined); setChoosing(true); void load(); }} />

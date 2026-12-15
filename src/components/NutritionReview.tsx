@@ -60,8 +60,8 @@ function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChang
   );
 }
 
-export function NutritionReview({ result, lines = [], entryMode = 'photo', food, onCancel, provenance, onSaved }: { onSaved?: (revision: number) => void; provenance?: NutritionRegistration['provenance']; food?: FmsFood; result: NutritionLabelResult; lines?: OcrLine[]; entryMode?: 'photo' | 'manual' | 'reference'; onCancel?: () => void }) {
-  const [basisText, setBasisText] = useState(entryMode === 'manual' ? '총 내용량당' : describeNutritionBasis(result.basis));
+export function NutritionReview({ result, lines = [], entryMode = 'photo', food, onCancel, provenance, onSaved, initialRegistration }: { initialRegistration?: NutritionRegistration; onSaved?: (revision: number) => void; provenance?: NutritionRegistration['provenance']; food?: FmsFood; result: NutritionLabelResult; lines?: OcrLine[]; entryMode?: 'photo' | 'manual' | 'reference'; onCancel?: () => void }) {
+  const [basisText, setBasisText] = useState(entryMode === 'manual' && !initialRegistration ? '총 내용량당' : describeNutritionBasis(result.basis));
   const [packageQuantity, setPackageQuantity] = useState(result.package?.quantity ?? (result.basis.type === 'total_package' ? result.basis.quantity : '') ?? '');
   const [packageUnit, setPackageUnit] = useState(result.package?.unit ?? (result.basis.type === 'total_package' ? result.basis.unit : '') ?? 'g');
   const [editingBasis, setEditingBasis] = useState(false);
@@ -70,7 +70,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const [draftUnit, setDraftUnit] = useState(packageUnit);
   const [registrationNotice, setRegistrationNotice] = useState(false);
   // Photo results are read-only until the user presses 수정; manual entry starts from empty fields, so it stays editable.
-  const [editingValues, setEditingValues] = useState(false);
+  const [editingValues, setEditingValues] = useState(!!initialRegistration);
   const valuesLocked = entryMode === 'reference' || (entryMode === 'photo' && !editingValues);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [manualValues, setManualValues] = useState<NutritionValue[]>([]);
@@ -84,7 +84,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const savingRef = useRef(false), mounted = useRef(true);
   const [savedRevision, setSavedRevision] = useState(food?.nutritionRevision ?? 0);
   const pendingSavedRevision = useRef<number | undefined>(undefined);
-  const [basisConfirmed, setBasisConfirmed] = useState(entryMode !== 'photo' || (!result.basis.needsReview && !result.basis.needsUnitWeight && !result.review.notes.some(note => /여러 기준|기준량이 여러 개/.test(note))));
+  const [basisConfirmed, setBasisConfirmed] = useState(!!initialRegistration || entryMode !== 'photo' || (!result.basis.needsReview && !result.basis.needsUnitWeight && !result.review.notes.some(note => /여러 기준|기준량이 여러 개/.test(note))));
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [operatorDrafts, setOperatorDrafts] = useState<Record<string, NutritionValue['operator']>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.operator])));
@@ -97,7 +97,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     savingRef.current = true; setSaving(true);
     try {
       const payload: NutritionRegistration = { ...normalized, valueBasis: entryMode === 'reference' ? 'fms_unit' : 'label', origin: entryMode, fmsUnit: food.unit ?? '', provenance,
-        original: entryMode === 'manual' ? undefined : { basis: result.basis, package: result.package, required: result.required, additional: result.additional } };
+        original: initialRegistration?.original ?? (entryMode === 'manual' ? undefined : { basis: result.basis, package: result.package, required: result.required, additional: result.additional }) };
       const revision = await client.saveNutrition(food, payload, savedRevision);
       if (mounted.current) { setSavedRevision(revision); pendingSavedRevision.current = revision; setNoticeText(entryMode === 'reference' ? `${food.name}의 1${food.unit || '개'} 전체 기준 영양정보를 저장했습니다.` : `${food.name}의 영양성분표 기준과 함량을 그대로 저장했습니다.`); setRegistrationNotice(true); }
     } catch (error) {
@@ -208,9 +208,9 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
         {unresolved.map((item, i) => <Text key={i} style={styles.body}>{item.printedName ?? item.name} · {item.printedValue ?? '값 확인 필요'}</Text>)}
       </View>
       <View style={styles.registration}>
-        <Pressable testID="register-nutrition" accessibilityRole="button" accessibilityLabel="등록"
+        <Pressable testID="register-nutrition" accessibilityRole="button" accessibilityLabel={initialRegistration ? '저장' : '등록'}
           disabled={saving} onPress={register} style={({ pressed }) => [styles.register, pressed && { opacity: 0.8 }]}>
-          <Text style={styles.registerText}>{saving ? '저장 중…' : '등록'}</Text>
+          <Text style={styles.registerText}>{saving ? '저장 중…' : initialRegistration ? '저장' : '등록'}</Text>
         </Pressable>
         {onCancel && <Pressable testID="cancel-nutrition" accessibilityRole="button" accessibilityLabel="취소"
           onPress={onCancel} style={({ pressed }) => [styles.cancel, pressed && { opacity: 0.8 }]}>
