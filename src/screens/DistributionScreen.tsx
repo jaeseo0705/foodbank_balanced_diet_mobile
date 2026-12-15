@@ -31,7 +31,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
     return () => subscription.remove();
   }, [editing, onBack]);
 
-  if (editing) return <DistributionPlanScreen plan={editing === 'new' ? undefined : editing} onClose={changed => {
+  if (editing) return <DistributionPlanScreen plans={plans ?? []} plan={editing === 'new' ? undefined : editing} onClose={changed => {
     setEditing(undefined);
     if (changed) void load();
   }} />;

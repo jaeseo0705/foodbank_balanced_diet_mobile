@@ -99,6 +99,7 @@ test('empty accounts and denied access are handled', async () => {
 await import('./distributionStock.test.mjs');
 await import('./distributionNutrition.test.mjs');
 await import('./distributionRecommendation.test.mjs');
+await import('./distributionPlan.test.mjs');
 await import('./distributionClient.test.mjs');
 
 

@@ -1,5 +1,5 @@
 import type { NutritionBasis, NutritionValue } from './nutrition.types';
-import type { DistributionProduct, UnitNutrients } from './distribution.types';
+import type { DistributionProduct } from './distribution.types';
 import { normalizeNutrition } from './nutritionNormalization';
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -14,7 +14,6 @@ export const planNutrients = [
 export type NutrientGap = 'mixed' | 'missing' | 'unit' | 'package' | 'basis';
 export type ProductNutrients = { values: Record<string, number>; gap?: NutrientGap; reason?: string; estimated?: boolean };
 const empty = (gap: NutrientGap, reason: string): ProductNutrients => ({ values: {}, gap, reason });
-const codes = { energyKcal: 'A001', proteinG: 'A009', sodiumMg: 'A002', saturatedFatG: 'A007' } as const;
 // Public tables describe the edible part, so a whole product counts only that share.
 function edibleShare(preparation: unknown): number | undefined {
   if (preparation === undefined) return 1;
@@ -28,7 +27,7 @@ const numberText = /^\d{1,24}(?:\.\d{1,24})?$/;
 // Read each product's saved basis explicitly. A per-100g label must be scaled to
 // the FMS unit before summing; older public references saved as converted totals must not be scaled twice.
 // Nutrients without one exact value are left out of `values`, never reported as zero.
-export function productNutrients(product: DistributionProduct, wantedCodes: readonly string[] = planNutrients.map(item => item.code)): ProductNutrients {
+export function productNutrients(product: DistributionProduct): ProductNutrients {
   if (product.mixed) return empty('mixed', '혼합 물품은 꾸러미 영양 합계에서 제외합니다.');
   const saved = product.nutrition;
   if (!object(saved)) return empty('missing', '영양정보가 등록되지 않았습니다.');
@@ -41,7 +40,7 @@ export function productNutrients(product: DistributionProduct, wantedCodes: read
   const valueBasis = saved.valueBasis ?? 'fms_unit';
   if (!['label', 'fms_unit'].includes(String(valueBasis)) || (valueBasis === 'fms_unit' && saved.basis.type !== 'total_package'))
     return empty('basis', '저장된 영양정보의 함량 기준을 확인해 주세요.');
-  const wanted = new Set<string>(wantedCodes);
+  const wanted = new Set<string>(planNutrients.map(item => item.code));
   const values = [...saved.required, ...(Array.isArray(saved.additional) ? saved.additional : [])].filter((item): item is NutritionValue =>
     object(item) && typeof item.code === 'string' && wanted.has(item.code) && typeof item.value === 'string' &&
     numberText.test(item.value) && ['exact', 'explicit_zero'].includes(String(item.state)) && typeof item.unit === 'string');
@@ -56,7 +55,7 @@ export function productNutrients(product: DistributionProduct, wantedCodes: read
   const found: Record<string, number> = {};
   for (const nutrient of planNutrients) {
     const matches = normalized.filter(item => item.code === nutrient.code);
-    if (!wanted.has(nutrient.code) || matches.length !== 1) continue;
+    if (matches.length !== 1) continue;
     const item = matches[0], value = Number((Number(item.value) * edible).toPrecision(15));
     if (!Number.isFinite(value) || value < 0 || value > Number.MAX_SAFE_INTEGER) continue;
     const unit = item.unit?.normalize('NFKC').replace(/µ/g, 'μ').toLowerCase();
@@ -69,15 +68,4 @@ export function productNutrients(product: DistributionProduct, wantedCodes: read
     if (converted !== undefined && Number.isFinite(converted) && converted <= Number.MAX_SAFE_INTEGER) found[nutrient.code] = converted;
   }
   return { values: found, ...(saved.origin === 'reference' ? { estimated: true } : {}) };
-}
-
-// The four nutrients the recommendation engine ranks with.
-export function nutritionPerFmsUnit(product: DistributionProduct): UnitNutrients {
-  const { values, reason, estimated } = productNutrients(product, Object.values(codes));
-  const nutrients: UnitNutrients = { energyKcal: null, proteinG: null, sodiumMg: null, saturatedFatG: null };
-  for (const [key, code] of Object.entries(codes) as [keyof typeof codes, string][]) nutrients[key] = values[code] ?? null;
-  if (reason) return { ...nutrients, reason };
-  if (Object.keys(codes).some(key => nutrients[key as keyof typeof codes] === null)) nutrients.reason = '일부 영양성분이 미등록이거나 정확한 수치가 아닙니다.';
-  if (estimated) nutrients.estimated = true;
-  return nutrients;
 }

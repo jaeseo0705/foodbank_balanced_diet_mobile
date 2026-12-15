@@ -1,7 +1,11 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { nutritionPerFmsUnit } = await import('../src/lib/distributionNutrition.ts');
+const { productNutrients } = await import('../src/lib/distributionNutrition.ts');
+const nutritionPerFmsUnit = product => {
+  const { values, gap, ...rest } = productNutrients(product);
+  return { energyKcal: values.A001 ?? null, proteinG: values.A009 ?? null, sodiumMg: values.A002 ?? null, saturatedFatG: values.A007 ?? null, ...rest };
+};
 const value = (code, amount, unit, patch = {}) => ({ code, name: code, state: amount === '0' ? 'explicit_zero' : 'exact', value: amount, unit, notices: [], reviewReasons: [], alternatives: [], needsReview: false, ...patch });
 const row = (patch = {}) => ({ id: 'p1', name: '식품', barcode: '', category: '가공식품', unit: '개', quantity: 100, mixed: false, unsafe: false, enabled: true, ...patch });
 const saved = (patch = {}) => ({ fmsUnit: '개', valueBasis: 'label', origin: 'photo', package: { quantity: '300', unit: 'g' },

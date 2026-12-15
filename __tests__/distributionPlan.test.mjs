@@ -1,7 +1,7 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { planCandidates, priorityLots, planNutrition, nutrientAmount, readPlans, validatePlan, newPlanId, refreshItem, expiryLabel } = await import('../src/lib/distributionPlan.ts');
+const { planCandidates, priorityRows, planNutrition, nutrientAmount, readPlans, validatePlan, newPlanId, refreshItem, expiryLabel } = await import('../src/lib/distributionPlan.ts');
 const { createFmsClient } = await import('../src/lib/fmsCloud.ts');
 const codes = ['A001', 'A002', 'A003', 'A004', 'A005', 'A006', 'A007', 'A008', 'A009'];
 const label = (values, patch = {}) => ({ fmsUnit: '개', valueBasis: 'label', origin: 'photo', package: { quantity: '200', unit: 'g' }, basis: { type: 'per_quantity', quantity: '100', unit: 'g' },
@@ -12,10 +12,10 @@ const lot = (id, productId, expiryDate, patch = {}) => ({ id, productId, locatio
 const stock = (products, lots = []) => ({ revision: 1, warnings: [], products, lots });
 const item = (productId, quantity = '1', patch = {}) => ({ productId, name: productId, unit: '개', quantity, expiryDate: '', deadlineType: '', ...patch });
 
-test('priority stock is listed soonest expiry first, then undated, with expired stock last and not selectable', () => {
-  const rows = priorityLots(stock([product('a'), product('b')], [lot('undated', 'a', ''), lot('late', 'a', '2027-03-01'), lot('old', 'b', '2026-12-17'), lot('soon', 'b', '2026-12-18'), lot('none', 'b', '2026-12-19', { quantity: 0 })]), '2026-12-18');
-  assert.deepEqual(rows.map(row => row.lot.id), ['soon', 'late', 'undated', 'old']);
-  assert.deepEqual(rows.map(row => row.reason), ['', '', '', '기한 경과']);
+test('priority stock is listed soonest expiry first, then undated and unrecorded, with expired stock last and not selectable', () => {
+  const rows = priorityRows(stock([product('a'), product('b'), product('empty'), product('off', { enabled: false })], [lot('undated', 'a', ''), lot('late', 'a', '2027-03-01'), lot('old', 'b', '2026-12-17'), lot('soon', 'b', '2026-12-18'), lot('none', 'b', '2026-12-19', { quantity: 0 })]), '2026-12-18');
+  assert.deepEqual(rows.map(row => row.id), ['soon', 'late', 'undated', 'product:empty', 'old']);
+  assert.deepEqual(rows.map(row => row.reason), ['', '', '', '', '기한 경과']);
 });
 test('products can be added without recorded stock, while products with only expired stock cannot', () => {
   const rows = planCandidates(stock([product('none'), product('old'), product('part'), product('soap', { category: '생활용품' }), product('hidden', { enabled: false })],

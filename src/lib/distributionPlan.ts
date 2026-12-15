@@ -1,12 +1,16 @@
 import type { DistributionLot, DistributionProduct, DistributionStock } from './distribution.types';
 import { planNutrients, productNutrients, type NutrientGap } from './distributionNutrition';
-import { validDistributionDate } from './distributionRecommendation';
 
 // One saved plan: what one person is meant to receive. It is not a provision and
 // never changes FMS stock. The actual items are checked separately on the day.
 export type PlanItem = { productId: string; name: string; unit: string; quantity: string; expiryDate: string; deadlineType: string };
 export type DistributionPlan = { id: string; revision: number; date: string; items: PlanItem[]; updatedAt: string };
 export const MAX_PLAN_ITEMS = 50;
+export function validDistributionDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
 const quantityText = /^\d{1,12}(?:\.\d{1,6})?$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -67,13 +71,21 @@ export function planCandidates(stock: DistributionStock, day: string): PlanCandi
       expired: late, reason: late ? '기한 경과' : reason }];
   }).sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || Number(!a.quantity) - Number(!b.quantity) || byExpiry(a, b) || a.product.name.localeCompare(b.product.name, 'ko'));
 }
-export type PriorityLot = { lot: DistributionLot; product: DistributionProduct; reason: string };
-export function priorityLots(stock: DistributionStock, day: string): PriorityLot[] {
-  const products = new Map(stock.products.map(product => [product.id, product]));
-  return stock.lots.flatMap((lot): PriorityLot[] => {
+// Rows for "우선 출고 물품": stock by place and expiry, then products without recorded
+// stock, so that anything left out of a recommendation can still be put in.
+export type PriorityRow = { id: string; product: DistributionProduct; location: string; quantity: number; expiryDate: string; deadlineType: string; reason: string };
+export const productPriority = (productId: string) => `product:${productId}`;
+export function priorityRows(stock: DistributionStock, day: string): PriorityRow[] {
+  const products = new Map(stock.products.map(product => [product.id, product])), stocked = new Set<string>();
+  const rows = stock.lots.flatMap((lot): PriorityRow[] => {
     const product = products.get(lot.productId);
-    return product && lot.quantity > 0 ? [{ lot, product, reason: expired(lot, day) ? '기한 경과' : blocked(product) }] : [];
-  }).sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || byExpiry(a.lot, b.lot) || a.product.name.localeCompare(b.product.name, 'ko') || a.lot.location.localeCompare(b.lot.location));
+    if (!product || lot.quantity <= 0) return [];
+    stocked.add(product.id);
+    return [{ id: lot.id, product, location: lot.location, quantity: lot.quantity, expiryDate: lot.expiryDate, deadlineType: lot.deadlineType, reason: expired(lot, day) ? '기한 경과' : blocked(product) }];
+  });
+  const none = stock.products.filter(product => !stocked.has(product.id) && !blocked(product))
+    .map((product): PriorityRow => ({ id: productPriority(product.id), product, location: '', quantity: 0, expiryDate: '', deadlineType: '', reason: '' }));
+  return [...rows, ...none].sort((a, b) => Number(!!a.reason) - Number(!!b.reason) || Number(!a.quantity) - Number(!b.quantity) || byExpiry(a, b) || a.product.name.localeCompare(b.product.name, 'ko') || a.location.localeCompare(b.location));
 }
 export function expiryLabel(expiryDate: string, deadlineType: string): string {
   return expiryDate ? `${deadlineType === '유통기한' || deadlineType === '소비기한' ? deadlineType : '기한'} ${expiryDate}` : '기한 미등록';

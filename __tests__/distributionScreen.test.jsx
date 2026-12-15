@@ -82,16 +82,45 @@ test('nutrition shows nine nutrients, counts exclusions and explains them per pr
   await press('plan-excluded-close'); await type('plan-quantity-tofu', '2'); expect(shown('plan-nutrient-A001')).toContain('1,200 kcal');
 });
 
-test('recommendation conditions are prepared without calculating a recommendation', async () => {
+test('rarely changed conditions are folded while priority products are listed soonest expiry first', async () => {
   await press('plan-new'); await type('plan-date', '2026-12-18'); await press('plan-recommend');
   expect(byId('plan-recipients')).toBeDefined(); expect(byId('plan-near-days')).toBeUndefined(); expect(byId('plan-energy')).toBeUndefined();
   await press('plan-more'); expect(byId('plan-near-days').props.value).toBe('3'); expect(byId('plan-energy')).toBeDefined();
-  expect(order('plan-priority-').filter(id => id.endsWith('-lot'))).toEqual(['plan-priority-tofu-lot', 'plan-priority-rice-lot', 'plan-priority-snack-lot']);
+  expect(order('plan-priority-').filter(id => id !== 'plan-priority-query')).toEqual(['plan-priority-tofu-lot', 'plan-priority-rice-lot', 'plan-priority-product:kimchi', 'plan-priority-snack-lot']);
   expect(shown('plan-priority-tofu-lot')).toContain('냉장고 · 재고 20 모'); expect(shown('plan-priority-tofu-lot')).not.toContain('FMS');
+  expect(byId('plan-priority-snack-lot').props.disabled).toBe(true);
+  await press('plan-recommend-run'); expect(shown('plan-conditions-error')).toContain('배분 인원');
   await press('plan-priority-tofu-lot'); expect(checked('plan-priority-tofu-lot')).toBe(true);
-  expect(byId('plan-priority-snack-lot').props.disabled).toBe(true); expect(byId('plan-recommend-run').props.disabled).toBe(true);
   await type('plan-recipients', '30'); await press('back-button'); await press('plan-recommend');
   expect(byId('plan-recipients').props.value).toBe('30'); expect(checked('plan-priority-tofu-lot')).toBe(true);
+});
+
+async function recommendOne() { await press('plan-new'); await type('plan-date', '2026-12-18'); await press('plan-recommend'); await type('plan-recipients', '30'); await type('plan-max-items', '1'); await press('plan-recommend-run'); }
+
+test('a recommendation fills the bundle and left-out products are added as priority products', async () => {
+  const source = stock(); source.products.push(product('bun', '단팥빵', '개'));
+  source.lots.push({ id: 'bun-lot', productId: 'bun', location: '창고 A', quantity: 50, expiryDate: '2026-12-21', deadlineType: '소비기한' });
+  client.loadDistributionInventory.mockResolvedValue(source); await recommendOne();
+  expect(order('plan-item-')).toEqual(['plan-item-tofu']); expect(shown('plan-item-tofu')).toContain('기한 임박'); expect(shown('plan-item-tofu')).not.toContain('재고');
+  expect(shown('plan-recommend')).toBe('추천 조건 변경'); expect(shown('plan-leftover')).toContain('단팥빵');
+  await press('plan-leftover-bun'); expect(byId('plan-leftover')).toBeUndefined(); expect(shown('plan-item-bun')).toContain('우선 출고');
+  await press('plan-add'); await press('plan-choose-rice'); await press('plan-add-confirm'); expect(shown('plan-item-rice')).toContain('우선 출고');
+  await press('plan-recommend'); expect(checked('plan-priority-bun-lot')).toBe(true); expect(checked('plan-priority-rice-lot')).toBe(true);
+  await press('plan-recommend-run'); expect(byId('plan-replace-dialog')).toBeUndefined(); expect(order('plan-item-')).toEqual(['plan-item-bun', 'plan-item-rice']);
+  await press('plan-remove-bun'); await press('plan-recommend'); expect(checked('plan-priority-bun-lot')).toBe(false);
+});
+
+test('what earlier saved plans contained gives other products their turn', async () => {
+  await act(async () => { renderer.unmount(); }); await render([{ ...saved(), date: '2026-12-17' }]);
+  const source = stock(); source.products.push(product('tuna', '참치', '캔')); source.lots.push({ id: 'tuna-lot', productId: 'tuna', location: '창고 A', quantity: 100, expiryDate: '2027-08-30', deadlineType: '소비기한' });
+  source.lots.find(lot => lot.id === 'tofu-lot').expiryDate = '2027-01-20'; client.loadDistributionInventory.mockResolvedValue(source);
+  await recommendOne(); expect(order('plan-item-')).toEqual(['plan-item-tuna']);
+});
+
+test('recommending again asks before replacing edits', async () => {
+  await recommendOne(); await type('plan-quantity-tofu', '2'); await press('plan-recommend'); await press('plan-recommend-run');
+  expect(byId('plan-replace-dialog')).toBeDefined(); await press('plan-replace-cancel'); await press('back-button'); expect(byId('plan-quantity-tofu').props.value).toBe('2');
+  await press('plan-recommend'); await press('plan-recommend-run'); await press('plan-replace-confirm'); expect(byId('plan-quantity-tofu').props.value).toBe('1');
 });
 
 test('leaving with changes asks once, and an unchanged plan closes immediately', async () => {
