@@ -1,4 +1,5 @@
 import { nutrientCatalog, makeManualNutrient } from './nutrientCatalog';
+import { canonicalQuantityUnit, parseNutritionBasis, sameDimension } from './nutritionNormalization';
 import type { NutritionLabelResult, NutritionValue } from './nutrition.types';
 
 export type PublicFood = {
@@ -37,6 +38,27 @@ export function publicFoodCells(food: PublicFood): PublicFoodCell[] {
   });
 }
 
+export function publicFoodBasis(basis: string) {
+  try { return parseNutritionBasis(`${basis}당`); } catch { return undefined; }
+}
+// Optional facts printed next to the nutrients: the listed product's own weight and the
+// share thrown away (bones, peel). Neither describes the FMS product until staff confirms it.
+export function publicFoodDetails(reference: { sourceKey: string; basis: string; headers: unknown; rawValues: unknown }): {
+  weight?: { quantity: string; unit: string }; wastePercent?: string;
+} {
+  if (!object(reference.headers) || !object(reference.headers.rows) || !Object.values(reference.headers.rows).every(strings) || !strings(reference.rawValues)) return {};
+  const cells = publicFoodCells({ source_key: reference.sourceKey, headers: reference.headers, raw_values: reference.rawValues } as PublicFood);
+  const value = (pattern: RegExp) => cells.find(cell => pattern.test(cell.label.replace(/\s/g, '')) && cell.value.trim())?.value.normalize('NFKC').trim();
+  const weight = value(/^식품중량(?:\/부피)?$/)?.match(/^(\d{1,12}(?:\.\d{1,6})?)\s*(mg|kg|g|ml|l)$/i);
+  const waste = Number(value(/^폐기율(?:\(%\))?$/) || NaN);
+  const percent = Number.isFinite(waste) ? Math.round(waste * 100) / 100 : 0;
+  return {
+    ...(weight && Number(weight[1]) > 0 && sameDimension(weight[2], publicFoodBasis(reference.basis)?.unit)
+      ? { weight: { quantity: String(Number(weight[1])), unit: canonicalQuantityUnit(weight[2]) } } : {}),
+    ...(percent > 0 && percent < 100 ? { wastePercent: String(percent) } : {}),
+  };
+}
+
 // Only exact nutrient aliases are mapped. Similar chemical names are not interchangeable.
 const extraAliases: Record<string, string[]> = {
   A002: ['나트륨 Na'], A006: ['총 트랜스지방산'], A007: ['총 포화지방산'],
@@ -47,6 +69,8 @@ const extraAliases: Record<string, string[]> = {
   F012: ['칼륨 K'], F013: ['칼슘 Ca'], G001: ['총 아미노산'], G002: ['총 필수아미노산'],
 };
 
+// Spreadsheet cells such as 9.8800000000000008 are 9.88. Ordinary decimals stay as printed.
+const withoutFloatNoise = (value: string) => /\.\d{13,}$/.test(value) ? String(Number(Number(value).toFixed(12))) : value;
 function referenceValue(code: string, cell: PublicFoodCell): NutritionValue {
   const item = makeManualNutrient(code)!;
   const text = cell.value.normalize('NFKC').trim();
@@ -59,7 +83,7 @@ function referenceValue(code: string, cell: PublicFoodCell): NutritionValue {
     const operators: Record<string, 'lt' | 'lte' | 'gt' | 'gte'> = { '<': 'lt', '<=': 'lte', '≤': 'lte', '>': 'gt', '>=': 'gte', '≥': 'gte' };
     return { ...base, state: 'bounded', value: bound[2].startsWith('.') ? `0${bound[2]}` : bound[2], operator: operators[bound[1]], needsReview: true, reviewReasons: ['원본의 범위 표시를 확인해 주세요.'] };
   }
-  if (new RegExp(`^${number}$`).test(text)) return { ...base, value: text.startsWith('.') ? `0${text}` : text,
+  if (new RegExp(`^${number}$`).test(text)) return { ...base, value: withoutFloatNoise(text.startsWith('.') ? `0${text}` : text),
     state: /^0*(?:\.0*)?$/.test(text) ? 'explicit_zero' : 'exact', needsReview: false };
   return { ...base, state: /^(tr\.?|trace|미량)$/i.test(text) ? 'trace' : /^[-—–]$/.test(text) ? 'dash' : text ? 'ambiguous' : 'not_detected',
     value: undefined, needsReview: !!text, reviewReasons: text ? [`원본 표시: ${cell.value} — 0으로 바꾸지 않았습니다.`] : [],

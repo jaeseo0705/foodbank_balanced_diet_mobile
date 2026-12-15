@@ -1,5 +1,5 @@
 import type { NutritionBasis, NutritionLabelResult, NutritionValue } from './nutrition.types';
-import type { NutritionRegistration } from './nutritionNormalization';
+import type { NutritionRegistration, Preparation } from './nutritionNormalization';
 import { describeNutritionBasis } from './nutritionReview';
 
 export type RegisteredNutrition = NutritionRegistration & { savedAt?: string };
@@ -28,6 +28,9 @@ export function readRegisteredNutrition(value: unknown): RegisteredNutrition | u
       || !['label', 'fms_unit'].includes(String(value.valueBasis ?? 'fms_unit'))
       || ((value.valueBasis ?? 'fms_unit') === 'fms_unit' && value.basis.type !== 'total_package')
       || !object(value.source) || !basis(value.source.basis) || !values(value.source.required) || !values(value.source.additional)) return undefined;
+  if (value.packageStatus !== undefined && !['entered', 'estimated', 'unknown'].includes(String(value.packageStatus))) return undefined;
+  if (value.preparation !== undefined && (!object(value.preparation) || !['whole', 'prepared'].includes(String(value.preparation.state))
+      || typeof value.preparation.wastePercent !== 'string')) return undefined;
   const provenance = value.provenance;
   if (provenance !== undefined && (!object(provenance)
       || !['name', 'publisher', 'title', 'version', 'sourceKey', 'recordKey', 'basis'].every(key => typeof provenance[key] === 'string'))) return undefined;
@@ -37,10 +40,25 @@ export function readRegisteredNutrition(value: unknown): RegisteredNutrition | u
 export const registrationKind = (saved: RegisteredNutrition): string => saved.origin === 'reference' ? '공공 DB 참고' : '일반 등록';
 
 export function registeredBasisLabel(saved: RegisteredNutrition): string {
-  if (saved.basis.type !== 'total_package') return describeNutritionBasis(saved.basis);
+  if (saved.basis.type !== 'total_package') return `${saved.preparation ? '먹는 부분 ' : ''}${describeNutritionBasis(saved.basis)}`;
   const amount = `${saved.package.quantity} ${saved.package.unit}`.trim();
   return (saved.valueBasis ?? 'fms_unit') === 'fms_unit'
     ? `1${saved.fmsUnit} 전체(${amount})당` : `총 내용량 ${amount}당`;
+}
+
+export function registeredPackageLabel(saved: RegisteredNutrition): string {
+  if (saved.packageStatus === 'unknown') return '미확인';
+  return `${saved.package.quantity} ${saved.package.unit}${saved.packageStatus === 'estimated' ? ' (추정)' : ''}`;
+}
+
+export function preparationLabel(preparation: Preparation): string {
+  return preparation.state === 'whole' ? `통째로 (버리는 부분 ${preparation.wastePercent}%)` : '손질된 것';
+}
+
+// Records with a changed FMS unit, an unreadable format or an exclusion cannot be edited in place.
+export function canEditNutrition(food: { nutrition?: unknown; unit?: string; nutritionRegistrationMode?: string }): boolean {
+  const saved = readRegisteredNutrition(food.nutrition);
+  return !!saved && !!food.unit && saved.fmsUnit === food.unit && food.nutritionRegistrationMode !== 'mixed';
 }
 
 export function registeredValueLabel(item: NutritionValue): string {
@@ -65,7 +83,7 @@ export function registeredDateLabel(value: unknown): string {
   return `${get('year')}.${get('month')}.${get('day')}`;
 }
 
-// Reference totals are already converted. Re-edit from their retained source,
+// Older reference records hold converted totals. Re-edit from their retained source,
 // while ordinary label/manual entries open with the actual saved basis and values.
 export function registeredNutritionForEditing(saved: RegisteredNutrition): NutritionLabelResult {
   const input = saved.origin === 'reference' ? saved.source : saved;

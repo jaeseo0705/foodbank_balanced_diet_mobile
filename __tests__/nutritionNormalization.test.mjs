@@ -264,9 +264,33 @@ test('photo label values stay as printed even for a 100g label and 300g package'
   assert.deepEqual(label.required, source.required);
   assert.deepEqual(label.basis, source.basis);
   const database = prepareNutritionRegistration(source, 'reference');
-  assert.equal(database.valueBasis, 'fms_unit');
-  assert.equal(database.factor, '3');
-  assert.equal(database.basis.type, 'total_package');
+  assert.equal(database.valueBasis, 'label');
+  assert.equal(database.packageStatus, 'entered');
+  assert.deepEqual(database.required, source.required);
+  assert.deepEqual(database.basis, source.basis);
+  assert.deepEqual(database.package, { quantity: '300', unit: 'g' });
+});
+
+test('public DB values are the same whether the total content is entered, estimated or unknown', async () => {
+  const { prepareNutritionRegistration } = await import('../src/lib/nutritionNormalization.ts');
+  const source = input({ package: { quantity: '500', unit: 'g' } });
+  const estimated = prepareNutritionRegistration(source, 'reference', 'estimated');
+  assert.equal(estimated.packageStatus, 'estimated');
+  assert.deepEqual(estimated.required, source.required);
+  const unknown = prepareNutritionRegistration(input({ package: { quantity: '', unit: '' } }), 'reference', 'unknown');
+  assert.deepEqual(unknown.package, { quantity: '', unit: 'g' }, 'an unknown amount never becomes 100g');
+  assert.deepEqual(unknown.required, source.required);
+  assert.throws(() => prepareNutritionRegistration(input({ package: { quantity: '', unit: 'g' } }), 'reference'), /총 내용량을 입력/);
+  assert.throws(() => prepareNutritionRegistration(input({ package: { quantity: '300', unit: 'mL' } }), 'reference'), koreanError);
+  assert.throws(() => prepareNutritionRegistration(input({ package: { quantity: '', unit: 'g' } }), 'photo'), koreanError);
+});
+
+test('only FMS units that are already a weight or volume fix the total content', async () => {
+  const { measuredFmsPackage } = await import('../src/lib/nutritionNormalization.ts');
+  assert.deepEqual(measuredFmsPackage('kg', 'g'), { quantity: '1', unit: 'kg' });
+  assert.deepEqual(measuredFmsPackage('킬로그램', 'g'), { quantity: '1', unit: 'kg' });
+  assert.deepEqual(measuredFmsPackage('ℓ', 'mL'), { quantity: '1', unit: 'L' });
+  for (const [unit, basisUnit] of [['개', 'g'], ['L', 'g'], ['', 'g'], [undefined, 'g'], ['kg', undefined]]) assert.equal(measuredFmsPackage(unit, basisUnit), undefined);
 });
 
 test('manual entry and 1-serving labels do not need an invented serving weight', async () => {

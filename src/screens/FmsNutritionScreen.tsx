@@ -7,11 +7,13 @@ import type { FmsFood } from '../lib/nutritionValidation';
 import { colors, radius } from '../theme';
 import { NutritionRegistrationScreen } from './NutritionRegistrationScreen';
 import { RegisteredNutritionScreen } from './RegisteredNutritionScreen';
-import { hasRegisteredNutrition, readRegisteredNutrition, registeredBasisLabel, registeredDateLabel, registrationKind } from '../lib/registeredNutrition';
+import { canEditNutrition, hasRegisteredNutrition, readRegisteredNutrition, registeredBasisLabel, registeredDateLabel, registrationKind } from '../lib/registeredNutrition';
 
 type ProductAction = 'exclude' | 'restore' | 'delete';
 type ProductMenu = { product: FmsFood; left: number; top: number };
 const menuWidth = 220;
+
+const actionLabel = (product: FmsFood) => canEditNutrition(product) ? '수정' : hasRegisteredNutrition(product) ? '재등록' : '등록';
 
 function ProductMenuButton({ product, disabled, expanded, onOpen }: {
   product: FmsFood;
@@ -63,6 +65,16 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
   function choose(product: FmsFood) {
     if (savingAction.current || product.nutritionRegistrationMode === 'mixed') return;
     setFood(product); setChoosing(false); setQuery('');
+  }
+  // Saved values open in the editor. Records that cannot be edited start a new registration.
+  function open(product: FmsFood) {
+    if (savingAction.current) return;
+    if (canEditNutrition(product)) setViewing(`${product.workspaceUserId}:${product.id}`);
+    else choose(product);
+  }
+  function restart(product: FmsFood) {
+    setViewing(undefined); setSection('register');
+    choose(product);
   }
   function finishRegistration(revision: number) {
     if (!food) return;
@@ -174,7 +186,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
               </Pressable>
             </> : <View style={styles.productRow}>
               <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택`}
-                disabled={!!savingId} onPress={() => choose(item)} style={[styles.productInfo, styles.productDetails]}>
+                disabled={!!savingId} onPress={() => open(item)} style={[styles.productInfo, styles.productDetails]}>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
                 <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
@@ -182,9 +194,9 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
               <View style={styles.productActions}>
                 <ProductMenuButton product={item} disabled={!!savingId} expanded={menu?.product.id === item.id} onOpen={openMenu} />
                 <Pressable testID={`fms-product-register-${item.id}`} accessibilityRole="button"
-                  accessibilityLabel={`${item.name} ${hasRegisteredNutrition(item) ? '재등록' : '등록'}`}
-                  disabled={!!savingId} onPress={() => choose(item)} style={styles.registerButton}>
-                  <Text style={styles.link}>{savingId === item.id ? '저장 중…' : hasRegisteredNutrition(item) ? '재등록' : '등록'}</Text>
+                  accessibilityLabel={`${item.name} ${actionLabel(item)}`}
+                  disabled={!!savingId} onPress={() => open(item)} style={styles.registerButton}>
+                  <Text style={styles.link}>{savingId === item.id ? '저장 중…' : actionLabel(item)}</Text>
                 </Pressable>
               </View>
             </View>}
@@ -222,7 +234,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
       </View>
     </Modal>
   </SafeAreaView>;
-  if (section === 'browse' && viewed) return <RegisteredNutritionScreen key={`${viewed.workspaceUserId}:${viewed.id}:${viewed.nutritionRevision}`} food={viewed} onBack={() => setViewing(undefined)} onSaved={() => { setViewing(undefined); void load(); }} />;
+  if (viewed) return <RegisteredNutritionScreen startEditing={section === 'register'} onRestart={() => restart(viewed)} key={`${viewed.workspaceUserId}:${viewed.id}:${viewed.nutritionRevision}`} food={viewed} onBack={() => setViewing(undefined)} onSaved={() => { setViewing(undefined); void load(); }} />;
   if (!food) return selector;
   return <View style={styles.screen}>
     <NutritionRegistrationScreen onNutritionSaved={finishRegistration} key={`${food.workspaceUserId}:${food.id}`} food={food} onChangeFood={() => { setChoosing(true); void load(); }} onBack={() => { setFood(undefined); setChoosing(true); void load(); }} />

@@ -1,13 +1,15 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { readRegisteredNutrition, hasRegisteredNutrition, registeredBasisLabel, registeredValueLabel, registrationKind, registeredDateLabel, registeredNutritionForEditing, registeredProvenance } = await import('../src/lib/registeredNutrition.ts');
-const { prepareNutritionRegistration } = await import('../src/lib/nutritionNormalization.ts');
+const { readRegisteredNutrition, registeredPackageLabel, preparationLabel, canEditNutrition, hasRegisteredNutrition, registeredBasisLabel, registeredValueLabel, registrationKind, registeredDateLabel, registeredNutritionForEditing, registeredProvenance } = await import('../src/lib/registeredNutrition.ts');
+const { normalizeNutrition, prepareNutritionRegistration } = await import('../src/lib/nutritionNormalization.ts');
 const { createFmsClient } = await import('../src/lib/fmsCloud.ts');
 const entry = { code: 'A001', name: '열량', unit: 'kcal', state: 'exact', value: '200', needsReview: false, reviewReasons: [], notices: [], alternatives: [] };
 const input = { package: { quantity: '300', unit: 'g' }, basis: { type: 'per_quantity', quantity: '100', unit: 'g', needsReview: false, needsUnitWeight: false }, required: [entry], additional: [] };
 const provenance = { sourceKey: 'mfds_processed', recordKey: 'r1', name: '참고 식품', publisher: '식품의약품안전처', title: '가공식품 DB', version: '2026-10-29', basis: '100g', headers: {}, rawValues: { energy: '200' } };
 const record = origin => ({ ...prepareNutritionRegistration(input, origin), origin, fmsUnit: '개', savedAt: '2026-12-15T16:00:00Z', ...(origin === 'reference' ? { provenance } : {}) });
+// Public DB references saved by earlier versions hold totals converted to the FMS unit.
+const converted = () => ({ ...normalizeNutrition(input), valueBasis: 'fms_unit', origin: 'reference', fmsUnit: '개', savedAt: '2026-12-15T16:00:00Z', provenance });
 
 test('saved labels retain the printed basis and values without converting on lookup', () => {
   for (const origin of ['photo', 'manual']) {
@@ -25,8 +27,30 @@ test('saved labels retain the printed basis and values without converting on loo
   }
 });
 
-test('public DB details show stored totals and attribution; editing always starts from the retained 100g source', () => {
+test('public DB references keep per-100g values, with the total content and state shown separately', () => {
   const saved = readRegisteredNutrition(record('reference'));
+  assert.ok(saved);
+  assert.equal(registeredValueLabel(saved.required[0]), '200 kcal');
+  assert.equal(registeredBasisLabel(saved), '100 g당');
+  assert.equal(registeredPackageLabel(saved), '300 g');
+  assert.equal(registeredPackageLabel({ ...saved, packageStatus: 'estimated' }), '300 g (추정)');
+  assert.equal(registeredPackageLabel({ ...saved, packageStatus: 'unknown', package: { quantity: '', unit: 'g' } }), '미확인');
+  const whole = readRegisteredNutrition({ ...saved, preparation: { state: 'whole', wastePercent: '66.3' } });
+  assert.equal(registeredBasisLabel(whole), '먹는 부분 100 g당');
+  assert.equal(preparationLabel(whole.preparation), '통째로 (버리는 부분 66.3%)');
+  assert.equal(preparationLabel({ state: 'prepared', wastePercent: '66.3' }), '손질된 것');
+  assert.equal(readRegisteredNutrition({ ...saved, packageStatus: 'guess' }), undefined);
+  assert.equal(readRegisteredNutrition({ ...saved, preparation: { state: 'half', wastePercent: '1' } }), undefined);
+});
+
+test('only readable records with the same FMS unit can be edited in place', () => {
+  const product = { nutrition: record('photo'), unit: '개' };
+  assert.equal(canEditNutrition(product), true);
+  for (const patch of [{ unit: '봉' }, { unit: '' }, { nutrition: undefined }, { nutrition: {} }, { nutritionRegistrationMode: 'mixed' }]) assert.equal(canEditNutrition({ ...product, ...patch }), false);
+});
+
+test('converted records from earlier versions stay readable; editing starts from the retained 100g source', () => {
+  const saved = readRegisteredNutrition(converted());
   assert.ok(saved);
   assert.equal(registeredValueLabel(saved.required[0]), '600 kcal');
   assert.equal(registeredBasisLabel(saved), '1개 전체(300 g)당');
@@ -35,9 +59,9 @@ test('public DB details show stored totals and attribution; editing always start
   const editing = registeredNutritionForEditing(saved);
   assert.equal(editing.required[0].value, '200');
   const next = prepareNutritionRegistration(editing, 'reference');
-  assert.equal(next.required[0].value, '600', 'unchanged re-save must not produce 1800');
+  assert.equal(next.required[0].value, '200', 'a re-save stores the per-100g source value');
   editing.package.quantity = '600';
-  assert.equal(prepareNutritionRegistration(editing, 'reference').required[0].value, '1200');
+  assert.equal(prepareNutritionRegistration(editing, 'reference').required[0].value, '200');
   assert.equal(saved.required[0].value, '600');
 });
 
@@ -71,7 +95,7 @@ test('unregistered products stay out of lookup, while malformed saved records ar
 });
 
 test('legacy whole-unit records without a valueBasis marker remain whole-unit on lookup', () => {
-  const saved = record('reference');
+  const saved = converted();
   delete saved.valueBasis;
   assert.ok(readRegisteredNutrition(saved));
   assert.equal(registeredValueLabel(saved.required[0]), '600 kcal');

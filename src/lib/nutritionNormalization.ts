@@ -6,14 +6,29 @@ export type NormalizedNutrition = {
   required: NutritionValue[]; additional: NutritionValue[];
   source: { basis: NutritionBasis; required: NutritionValue[]; additional: NutritionValue[] };
 };
+// Where the total content of a public-DB reference came from. Missing means entered.
+export type PackageStatus = 'entered' | 'estimated' | 'unknown';
+// Public tables list nutrients of the edible part only. 'whole' still includes the waste.
+export type Preparation = { state: 'whole' | 'prepared'; wastePercent: string };
 export type NutritionRegistration = NormalizedNutrition & {
   origin: 'photo' | 'manual' | 'reference'; fmsUnit: string; valueBasis?: 'label' | 'fms_unit';
+  packageStatus?: PackageStatus; preparation?: Preparation;
   original?: { basis: NutritionBasis; package?: { quantity: string; unit: string }; required: NutritionValue[]; additional: NutritionValue[] };
   provenance?: { sourceKey: string; recordKey: string; name: string; title: string; publisher: string; version: string;
     basis: string; headers: unknown; rawValues: Record<string, string> };
 };
 const decimalPattern = /^\d{1,24}(?:\.\d{1,24})?$/;
 const clone = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+const unitNames: Record<string, string> = { 킬로그램: 'kg', 그램: 'g', 밀리그램: 'mg', 리터: 'L', 밀리리터: 'mL' };
+// One FMS unit of a product counted in kg, g or L already has a known total content.
+export function measuredFmsPackage(fmsUnit: string | undefined, basisUnit: string | undefined): { quantity: string; unit: string } | undefined {
+  const name = (fmsUnit ?? '').normalize('NFKC').trim(), unit = unitNames[name] ?? canonicalQuantityUnit(name);
+  return sameDimension(unit, basisUnit) ? { quantity: '1', unit } : undefined;
+}
+export function sameDimension(left: string | undefined, right: string | undefined): boolean {
+  const a = dimensions[canonicalQuantityUnit(left ?? '')], b = dimensions[canonicalQuantityUnit(right ?? '')];
+  return !!a && !!b && a[0] === b[0];
+}
 export function canonicalQuantityUnit(unit: string): string {
   const s = unit.normalize('NFKC').trim();
   return ({ g: 'g', kg: 'kg', mg: 'mg', ml: 'mL', l: 'L' } as Record<string, string>)[s.toLowerCase()] ?? s;
@@ -98,9 +113,22 @@ export function normalizeNutrition(input: NutritionInput): NormalizedNutrition {
     source: clone({ basis, required: input.required, additional: input.additional }) };
 }
 
-// Labels are registered as printed. Only a public DB reference is converted to an FMS unit.
-export function prepareNutritionRegistration(input: NutritionInput, origin: 'photo' | 'manual' | 'reference'): NormalizedNutrition & { valueBasis: 'label' | 'fms_unit' } {
-  if (origin === 'reference') return { ...normalizeNutrition(input), valueBasis: 'fms_unit' };
+// A public DB reference keeps its own basis (e.g. per 100g). The total content is stored
+// separately and may stay unknown; conversion happens only when a parcel or meal is calculated.
+function prepareReference(input: NutritionInput, status: PackageStatus): NormalizedNutrition & { valueBasis: 'label'; packageStatus: PackageStatus } {
+  const { basis } = input;
+  if (!basis.quantity || !basis.unit) throw Error('원본 영양정보의 기준량을 확인해 주세요.');
+  const unknown = status === 'unknown';
+  if (!unknown && !input.package.quantity.trim()) throw Error('총 내용량을 입력해 주세요.');
+  // Run the conversion once to reject incompatible units and invalid values before saving.
+  const checked = normalizeNutrition({ ...input, package: unknown ? { quantity: basis.quantity, unit: basis.unit } : input.package });
+  return { schemaVersion: 1, valueBasis: 'label', packageStatus: status, package: { quantity: unknown ? '' : checked.package.quantity, unit: checked.package.unit },
+    basis: clone(basis), factor: '1', required: clone(input.required), additional: clone(input.additional), source: checked.source };
+}
+
+// Both labels and public DB references are registered with the basis they were printed with.
+export function prepareNutritionRegistration(input: NutritionInput, origin: 'photo' | 'manual' | 'reference', packageStatus: PackageStatus = 'entered'): NormalizedNutrition & { valueBasis: 'label'; packageStatus?: PackageStatus } {
+  if (origin === 'reference') return prepareReference(input, packageStatus);
   positive(input.package.quantity);
   const unit = canonicalQuantityUnit(input.package.unit);
   if (!unit || unit.length > 20) throw Error('총 내용량의 단위를 확인해 주세요.');

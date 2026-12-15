@@ -10,8 +10,12 @@ import { QuantityInput, UnitPicker } from './QuantityInput';
 import { isNutritionNumber } from '../lib/nutritionValidation';
 import type { FmsFood } from '../lib/nutritionValidation';
 import { FmsCloudContext } from '../context/FmsCloudContext';
-import { prepareNutritionRegistration, resolveNutritionBasis, type NormalizedNutrition, type NutritionRegistration } from '../lib/nutritionNormalization';
+import { measuredFmsPackage, prepareNutritionRegistration, resolveNutritionBasis, sameDimension, type NormalizedNutrition, type NutritionRegistration, type PackageStatus, type Preparation } from '../lib/nutritionNormalization';
+import { publicFoodDetails } from '../lib/publicFood';
 
+function readBasis(text: string, original: NutritionLabelResult['basis']) {
+  try { return resolveNutritionBasis(text, original); } catch { return undefined; }
+}
 const boundNames = { lt: '미만', lte: '이하', gt: '초과', gte: '이상' };
 
 function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChange, onRemove, onMoveUp, onMoveDown }: {
@@ -60,10 +64,29 @@ function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChang
   );
 }
 
+function Option({ id, label, tag, onPress }: { id: string; label: string; tag?: string; onPress: () => void }) {
+  return <Pressable testID={id} accessibilityRole="button" accessibilityLabel={tag ? `${label}, ${tag}` : label} onPress={onPress} style={({ pressed }) => [styles.option, pressed && { opacity: 0.7 }]}>
+    <Text style={styles.optionText}>{label}</Text>
+    {tag && <Text style={styles.tag}>{tag}</Text>}
+    <Text accessible={false} style={styles.chevron}>›</Text>
+  </Pressable>;
+}
+
 export function NutritionReview({ result, lines = [], entryMode = 'photo', food, onCancel, provenance, onSaved, initialRegistration }: { initialRegistration?: NutritionRegistration; onSaved?: (revision: number) => void; provenance?: NutritionRegistration['provenance']; food?: FmsFood; result: NutritionLabelResult; lines?: OcrLine[]; entryMode?: 'photo' | 'manual' | 'reference'; onCancel?: () => void }) {
   const [basisText, setBasisText] = useState(entryMode === 'manual' && !initialRegistration ? '총 내용량당' : describeNutritionBasis(result.basis));
-  const [packageQuantity, setPackageQuantity] = useState(result.package?.quantity ?? (result.basis.type === 'total_package' ? result.basis.quantity : '') ?? '');
-  const [packageUnit, setPackageUnit] = useState(result.package?.unit ?? (result.basis.type === 'total_package' ? result.basis.unit : '') ?? 'g');
+  // A public DB reference keeps its per-100g values. Only the total content and, for farm and
+  // sea products, the whole/prepared state are asked; both are used later when calculating.
+  const isReference = entryMode === 'reference';
+  const referenceBasis = isReference ? readBasis(basisText, result.basis) : undefined;
+  const referenceDetails = isReference && provenance ? publicFoodDetails(provenance) : {};
+  const fixedPackage = isReference ? measuredFmsPackage(food?.unit, referenceBasis?.unit) : undefined;
+  const [packageStatus, setPackageStatus] = useState<PackageStatus | undefined>(fixedPackage ? 'entered' : initialRegistration ? initialRegistration.packageStatus ?? 'entered' : undefined);
+  const [preparation, setPreparation] = useState<Preparation | undefined>(initialRegistration?.preparation);
+  const missingPackage = isReference && !!referenceBasis && !packageStatus;
+  const missingPreparation = isReference && !!referenceBasis && !!referenceDetails.wastePercent && !preparation;
+  const [question, setQuestion] = useState<'package' | 'preparation' | undefined>(missingPackage ? 'package' : missingPreparation ? 'preparation' : undefined);
+  const [packageQuantity, setPackageQuantity] = useState(fixedPackage?.quantity ?? result.package?.quantity ?? (result.basis.type === 'total_package' ? result.basis.quantity : '') ?? '');
+  const [packageUnit, setPackageUnit] = useState(fixedPackage?.unit ?? result.package?.unit ?? (result.basis.type === 'total_package' ? result.basis.unit : '') ?? 'g');
   const [editingBasis, setEditingBasis] = useState(false);
   const [draftBasis, setDraftBasis] = useState(basisText);
   const [draftQuantity, setDraftQuantity] = useState(packageQuantity);
@@ -71,7 +94,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const [registrationNotice, setRegistrationNotice] = useState(false);
   // Photo results are read-only until the user presses 수정; manual entry starts from empty fields, so it stays editable.
   const [editingValues, setEditingValues] = useState(!!initialRegistration);
-  const valuesLocked = entryMode === 'reference' || (entryMode === 'photo' && !editingValues);
+  const valuesLocked = isReference || (entryMode === 'photo' && !editingValues);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [manualValues, setManualValues] = useState<NutritionValue[]>([]);
   const unresolved = [...result.review.unmatched, ...result.review.ambiguous];
@@ -96,13 +119,27 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     if (!food || !client) { setNoticeText('저장할 FMS 물품을 먼저 선택해 주세요.'); setRegistrationNotice(true); return; }
     savingRef.current = true; setSaving(true);
     try {
-      const payload: NutritionRegistration = { ...normalized, valueBasis: entryMode === 'reference' ? 'fms_unit' : 'label', origin: entryMode, fmsUnit: food.unit ?? '', provenance,
+      const payload: NutritionRegistration = { ...normalized, origin: entryMode, fmsUnit: food.unit ?? '', provenance, ...(isReference && preparation ? { preparation } : {}),
         original: initialRegistration?.original ?? (entryMode === 'manual' ? undefined : { basis: result.basis, package: result.package, required: result.required, additional: result.additional }) };
       const revision = await client.saveNutrition(food, payload, savedRevision);
-      if (mounted.current) { setSavedRevision(revision); pendingSavedRevision.current = revision; setNoticeText(entryMode === 'reference' ? `${food.name}의 1${food.unit || '개'} 전체 기준 영양정보를 저장했습니다.` : `${food.name}의 영양성분표 기준과 함량을 그대로 저장했습니다.`); setRegistrationNotice(true); }
+      if (mounted.current) { setSavedRevision(revision); pendingSavedRevision.current = revision; setNoticeText(isReference ? `${food.name}의 영양정보를 저장했습니다.` : `${food.name}의 영양성분표 기준과 함량을 그대로 저장했습니다.`); setRegistrationNotice(true); }
     } catch (error) {
       if (mounted.current) { setNoticeText(error instanceof Error ? error.message : '저장 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.'); setRegistrationNotice(true); }
     } finally { savingRef.current = false; if (mounted.current) setSaving(false); }
+  }
+  function choosePackage(status: PackageStatus) {
+    if (status === 'estimated' && referenceDetails.weight) { setPackageQuantity(referenceDetails.weight.quantity); setPackageUnit(referenceDetails.weight.unit); }
+    else if (status !== packageStatus) { setPackageQuantity(''); setPackageUnit(sameDimension(referenceBasis?.unit, 'mL') ? 'mL' : 'g'); }
+    setPackageStatus(status);
+    setQuestion(missingPreparation ? 'preparation' : undefined);
+  }
+  function choosePreparation(state: Preparation['state']) {
+    setPreparation({ state, wastePercent: referenceDetails.wastePercent ?? preparation?.wastePercent ?? '' });
+    setQuestion(undefined);
+  }
+  function dismissQuestion() {
+    setQuestion(undefined);
+    if (missingPackage || missingPreparation) onCancel?.();
   }
   function closeRegistrationNotice() {
     setRegistrationNotice(false);
@@ -128,7 +165,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     if (!sourceValues.some(v => v.value !== undefined)) throw Error('저장할 영양정보를 입력해 주세요. 빈값을 0으로 채우지 않습니다.');
     normalized = prepareNutritionRegistration({ package: { quantity: packageQuantity, unit: packageUnit }, basis: resolveNutritionBasis(basisText, result.basis),
       required: sourceValues.filter(v => result.required.some(r => r.code === v.code)),
-      additional: sourceValues.filter(v => !result.required.some(r => r.code === v.code)) }, entryMode);
+      additional: sourceValues.filter(v => !result.required.some(r => r.code === v.code)) }, entryMode, packageStatus);
   } catch (error) { normalizationError = error instanceof Error ? error.message : '내용량과 원본 기준을 확인해 주세요.'; }
   function moveNutrient(code: string | undefined, delta: number) {
     setRowOrder(previous => {
@@ -174,6 +211,38 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           <Pressable testID="nutrition-edit-basis" accessibilityRole="button" accessibilityLabel={editingValues ? '수정 완료' : '영양정보 수정'} onPress={toggleEditing} style={styles.edit}>
             <Text style={styles.editText}>{editingValues ? '완료' : '수정'}</Text>
           </Pressable>
+        </View> : isReference ? <View style={styles.manualFields}>
+          {packageStatus === 'entered' && !fixedPackage ? <>
+            <View style={styles.metaLine}>
+              <Text style={styles.body}>1{food?.unit || '개'}당 총 내용량</Text>
+              <Pressable testID="reference-package-change" accessibilityRole="button" accessibilityLabel="총 내용량 다른 방법" onPress={() => setQuestion('package')} style={styles.metaAction}><Text style={styles.editText}>다른 방법</Text></Pressable>
+            </View>
+            <View style={styles.quantityLine}>
+              <QuantityInput testID="manual-package-quantity" accessibilityLabel="총 내용량" value={packageQuantity}
+                onChangeText={setPackageQuantity} style={styles.input} />
+              <UnitPicker id="manual-package-unit" value={packageUnit} onChange={setPackageUnit} />
+            </View>
+          </> : packageStatus ? <View style={styles.metaLine}>
+            <View style={styles.metaText}>
+              <Text style={styles.hint}>{fixedPackage ? '총 내용량' : `1${food?.unit || '개'}당 총 내용량`}</Text>
+              <View style={styles.metaValueLine}>
+                <Text testID="reference-package-value" style={styles.metaValue}>{packageStatus === 'unknown' ? '미확인' : `${packageQuantity} ${packageUnit}`}</Text>
+                {packageStatus === 'estimated' && <Text style={styles.tag}>추정</Text>}
+              </View>
+            </View>
+            {!fixedPackage && <Pressable testID="reference-package-change" accessibilityRole="button" accessibilityLabel="총 내용량 변경" onPress={() => setQuestion('package')} style={styles.metaAction}><Text style={styles.editText}>변경</Text></Pressable>}
+          </View> : null}
+          {preparation && <View style={styles.metaLine}>
+            <View style={styles.metaText}>
+              <Text style={styles.hint}>상태</Text>
+              <View style={styles.metaValueLine}>
+                <Text testID="reference-preparation-value" style={styles.metaValue}>{preparation.state === 'whole' ? '통째로' : '손질된 것'}</Text>
+                {preparation.state === 'whole' && <Text style={styles.hint}>버리는 부분 {preparation.wastePercent}%</Text>}
+              </View>
+            </View>
+            <Pressable testID="reference-preparation-change" accessibilityRole="button" accessibilityLabel="물품 상태 변경" onPress={() => setQuestion('preparation')} style={styles.metaAction}><Text style={styles.editText}>변경</Text></Pressable>
+          </View>}
+          <Text testID="reference-basis" accessibilityRole="header" style={styles.basisTitle}>{preparation ? '먹는 부분 ' : ''}{basisText} 영양정보</Text>
         </View> : <View style={styles.manualFields}>
           <Text style={styles.body}>FMS 1{food?.unit || '개'}당 총 내용량</Text>
           <View style={styles.quantityLine}>
@@ -181,22 +250,21 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
               onChangeText={setPackageQuantity} style={styles.input} />
             <UnitPicker id="manual-package-unit" value={packageUnit} onChange={setPackageUnit} />
           </View>
-          {entryMode !== 'reference' && <><Text style={styles.body}>영양정보 기준</Text>
+          <Text style={styles.body}>영양정보 기준</Text>
           <View style={styles.basisOptions}>{[['총 내용량당', 'total'], ['100 g당', '100g'], ['100 mL당', '100ml']].map(([label, id]) => <Pressable key={id} testID={`basis-${id}`} accessibilityRole="button" onPress={() => setBasisText(label)} style={styles.choice}><Text style={styles.editText}>{label}</Text></Pressable>)}</View>
           <TextInput placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
-            placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} /></>}
+            placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
         </View>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
         {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
-        {entryMode === 'reference' && normalized && normalized.factor !== '1' && <Text style={styles.hint}>{basisText} 값을 물품 1{food?.unit || '개'}의 총 내용량 기준으로 환산했습니다.</Text>}
-        {normalizationError !== '' && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
-        {(entryMode === 'reference' ? normalized ? [...normalized.required, ...(previewExpanded ? normalized.additional : [])] : values.map(v => ({ ...v, value: undefined })) : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={entryMode === 'reference' ? item.value ?? '' : valueDrafts[item.code ?? item.name] ?? ''} locked={valuesLocked}
-          operator={entryMode === 'reference' ? item.operator : operatorDrafts[item.code ?? item.name]} onOperatorChange={operator => setOperatorDrafts(previous => ({ ...previous, [item.code ?? item.name]: operator }))}
+        {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
+        {(isReference ? [...result.required, ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={valuesLocked}
+          operator={operatorDrafts[item.code ?? item.name]} onOperatorChange={operator => setOperatorDrafts(previous => ({ ...previous, [item.code ?? item.name]: operator }))}
           onChange={value => { setTouched(previous => ({ ...previous, [item.code ?? item.name]: true })); setValueDrafts(previous => ({ ...previous, [item.code ?? item.name]: value })); }}
           onRemove={entryMode !== 'reference' && manualValues.some(value => value.code === item.code) ? () => removeNutrient(item.code) : undefined}
           onMoveUp={i > 0 ? () => moveNutrient(item.code, -1) : undefined}
           onMoveDown={i < values.length - 1 ? () => moveNutrient(item.code, 1) : undefined} />)}
-        {entryMode === 'reference' && normalized && normalized.additional.length > 0 && <Pressable accessibilityRole="button" onPress={() => setPreviewExpanded(!previewExpanded)} style={styles.edit}><Text style={styles.editText}>{previewExpanded ? '추가 성분 접기' : `추가 성분 ${normalized.additional.length}개 보기`}</Text></Pressable>}
+        {isReference && result.additional.length > 0 && <Pressable accessibilityRole="button" onPress={() => setPreviewExpanded(!previewExpanded)} style={styles.edit}><Text style={styles.editText}>{previewExpanded ? '추가 성분 접기' : `추가 성분 ${result.additional.length}개 보기`}</Text></Pressable>}
         {entryMode !== 'reference' && <Pressable testID="add-nutrient" accessibilityRole="button" accessibilityLabel="영양성분 추가" onPress={() => setPickerOpen(true)} style={styles.addNutrient}>
           <Text style={styles.editText}>＋ 영양성분 추가</Text>
         </Pressable>}
@@ -216,9 +284,25 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           onPress={onCancel} style={({ pressed }) => [styles.cancel, pressed && { opacity: 0.8 }]}>
           <Text style={styles.cancelText}>취소</Text>
         </Pressable>}
-        <Text style={styles.registrationHint}>{entryMode === 'reference' ? `물품 1${food?.unit || '개'}의 총 내용량에 해당하는 함량으로 등록합니다.` : '영양성분표의 기준과 함량을 확인한 후 등록해 주세요.'}</Text>
+        {!isReference && <Text style={styles.registrationHint}>영양성분표의 기준과 함량을 확인한 후 등록해 주세요.</Text>}
       </View>
       {pickerOpen && <NutrientPicker selectedCodes={selectedCodes} onSelect={addNutrient} onClose={() => setPickerOpen(false)} />}
+      <Modal visible={!!question} transparent animationType="fade" onRequestClose={dismissQuestion}>
+        <View style={styles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={dismissQuestion} accessible={false} />
+          <View style={styles.modal} accessibilityViewIsModal testID="reference-question">
+            <Text accessibilityRole="header" style={styles.title}>{question === 'preparation' ? '어떤 상태의 물품인가요?' : '총 내용량을 알고 있나요?'}</Text>
+            {question === 'preparation' ? <>
+              <Option id="preparation-option-whole" label="통째로" onPress={() => choosePreparation('whole')} />
+              <Option id="preparation-option-prepared" label="손질된 것" onPress={() => choosePreparation('prepared')} />
+            </> : <>
+              <Option id="package-option-entered" label="직접 입력" onPress={() => choosePackage('entered')} />
+              {referenceDetails.weight && <Option id="package-option-estimated" label={`자료의 중량 ${referenceDetails.weight.quantity} ${referenceDetails.weight.unit}`} tag="추정" onPress={() => choosePackage('estimated')} />}
+              <Option id="package-option-unknown" label="모름" onPress={() => choosePackage('unknown')} />
+            </>}
+          </View>
+        </View>
+      </Modal>
       <Modal visible={editingBasis} transparent animationType="fade" onRequestClose={() => setEditingBasis(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-basis-editor">
           <Text accessibilityRole="header" style={styles.title}>영양정보 기준 수정</Text>
@@ -257,6 +341,16 @@ const styles = StyleSheet.create({
   section: { gap: 20 },
   attribution: { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.cardBorder, paddingTop: 12, gap: 4 },
   manualFields: { gap: 8 },
+  metaLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  metaText: { flexShrink: 1, gap: 2 },
+  metaValueLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  metaValue: { color: colors.text, fontSize: 18, lineHeight: 26, fontWeight: '700' },
+  metaAction: { minHeight: 44, justifyContent: 'center', paddingLeft: 10 },
+  tag: { borderWidth: 1, borderColor: colors.inputBorder, borderRadius: 4, paddingHorizontal: 8, color: colors.accentText, fontSize: 14, lineHeight: 20, fontWeight: '600' },
+  basisTitle: { borderTopWidth: 1.5, borderTopColor: colors.ink, paddingTop: 12, marginTop: 4, color: colors.text, fontSize: 18, fontWeight: '700' },
+  option: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, paddingHorizontal: 16, paddingVertical: 10 },
+  optionText: { flexShrink: 1, color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '700' },
+  chevron: { marginLeft: 'auto', color: '#A0A6B2', fontSize: 24, fontWeight: '300' },
   basisOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 18, gap: 12 },
   title: { color: colors.text, fontSize: 21, fontWeight: '700' },

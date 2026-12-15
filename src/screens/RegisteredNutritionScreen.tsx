@@ -1,24 +1,25 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { NutritionReview } from '../components/NutritionReview';
 import type { FmsFood } from '../lib/nutritionValidation';
-import { readRegisteredNutrition, registeredBasisLabel, registeredDateLabel, registeredNutritionForEditing, registeredProvenance, registeredValueLabel, registrationKind } from '../lib/registeredNutrition';
+import { canEditNutrition, preparationLabel, readRegisteredNutrition, registeredBasisLabel, registeredPackageLabel, registeredDateLabel, registeredNutritionForEditing, registeredProvenance, registeredValueLabel, registrationKind } from '../lib/registeredNutrition';
 import { colors, radius } from '../theme';
 
-export function RegisteredNutritionScreen({ food, onBack, onSaved }: { food: FmsFood; onBack: () => void; onSaved: (revision: number) => void }) {
-  const [editing, setEditing] = useState(false), [expanded, setExpanded] = useState(false);
+export function RegisteredNutritionScreen({ food, onBack, onSaved, onRestart, startEditing = false }: { food: FmsFood; onBack: () => void; onSaved: (revision: number) => void; onRestart?: () => void; startEditing?: boolean }) {
+  const canEdit = canEditNutrition(food);
+  const [editing, setEditing] = useState(startEditing && canEdit), [expanded, setExpanded] = useState(false);
   const saved = useMemo(() => readRegisteredNutrition(food.nutrition), [food.nutrition]);
   const result = useMemo(() => saved ? registeredNutritionForEditing(saved) : undefined, [saved]);
   const unitChanged = !!saved && saved.fmsUnit !== food.unit;
   const excluded = food.nutritionRegistrationMode === 'mixed';
-  const canEdit = !!saved && !!food.unit && !unitChanged && !excluded;
-  const back = () => { if (editing) setEditing(false); else onBack(); };
+  // Opened with 수정 on the product list, the editor returns straight to that list.
+  const back = useCallback(() => { if (editing && !startEditing) setEditing(false); else onBack(); }, [editing, startEditing, onBack]);
   useEffect(() => {
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { if (editing) setEditing(false); else onBack(); return true; });
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => { back(); return true; });
     return () => subscription.remove();
-  }, [editing, onBack]);
+  }, [back]);
   const provenance = saved ? registeredProvenance(saved) : undefined;
 
   return <SafeAreaView testID="section-screen" style={styles.screen}>
@@ -34,9 +35,15 @@ export function RegisteredNutritionScreen({ food, onBack, onSaved }: { food: Fms
           <Text style={styles.body}>바코드 {food.barcode || '없음'}</Text>
         </View>}
         {!saved ? <Text testID="registered-nutrition-invalid" accessibilityRole="alert" style={styles.body}>저장된 영양정보 형식을 확인하지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.</Text> : editing && result ? (
-          <NutritionReview key={food.nutritionRevision} food={food} result={result} initialRegistration={saved} entryMode={saved.origin} provenance={saved.provenance} onCancel={() => setEditing(false)} onSaved={onSaved} />
+          <>
+            <NutritionReview key={food.nutritionRevision} food={food} result={result} initialRegistration={saved} entryMode={saved.origin} provenance={saved.provenance} onCancel={back} onSaved={onSaved} />
+            {onRestart && <Pressable testID="registered-nutrition-restart" accessibilityRole="button" accessibilityLabel="처음부터 다시 등록" onPress={onRestart} style={styles.restart}><Text style={styles.restartText}>처음부터 다시 등록</Text></Pressable>}
+          </>
         ) : <>
-          <Text testID="registered-nutrition-package" style={styles.body}>총 내용량 {saved.package.quantity} {saved.package.unit}</Text>
+          <View style={styles.summary}>
+            <Text testID="registered-nutrition-package" style={styles.body}>총 내용량 {registeredPackageLabel(saved)}</Text>
+            {saved.preparation && <Text testID="registered-nutrition-preparation" style={styles.body}>상태 {preparationLabel(saved.preparation)}</Text>}
+          </View>
           <View style={styles.card}>
             <Text testID="registered-nutrition-basis" accessibilityRole="header" style={styles.subtitle}>{registeredBasisLabel(saved)}</Text>
             {[...saved.required, ...(expanded ? saved.additional : [])].map((item, index) => <View testID={`registered-nutrient-${item.code ?? index}`} key={`${item.code ?? item.name}:${index}`} style={styles.row}>
@@ -79,6 +86,9 @@ const styles = StyleSheet.create({
   back: { width: 44, minHeight: 44, justifyContent: 'center' },
   title: { flex: 1, color: colors.text, textAlign: 'center', fontSize: 23, fontWeight: '700' },
   product: { gap: 6 },
+  summary: { gap: 2 },
+  restart: { minHeight: 44, alignSelf: 'center', justifyContent: 'center' },
+  restartText: { color: colors.accentText, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline' },
   name: { color: colors.text, fontSize: 18, fontWeight: '700' },
   body: { color: colors.body, fontSize: 15, lineHeight: 23 },
   card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 18, gap: 12 },

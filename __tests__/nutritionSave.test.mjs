@@ -3,14 +3,14 @@ import './registeredNutrition.test.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const { createFmsClient } = await import('../src/lib/fmsCloud.ts');
-const { normalizeNutrition } = await import('../src/lib/nutritionNormalization.ts');
+const { prepareNutritionRegistration } = await import('../src/lib/nutritionNormalization.ts');
 const entry = { code: 'A001', name: '열량', unit: 'kcal', state: 'exact', value: '200', needsReview: false, reviewReasons: [], notices: [], alternatives: [] };
-const payload = { ...normalizeNutrition({ package: { quantity: '300', unit: 'g' }, basis: { type: 'per_quantity', quantity: '100', unit: 'g' }, required: [entry], additional: [] }), origin: 'reference', fmsUnit: '개', provenance: { publisher: '식품의약품안전처', version: '2026-10-29' } };
+const payload = { ...prepareNutritionRegistration({ package: { quantity: '300', unit: 'g' }, basis: { type: 'per_quantity', quantity: '100', unit: 'g' }, required: [entry], additional: [] }, 'reference'), origin: 'reference', fmsUnit: '개', provenance: { publisher: '식품의약품안전처', version: '2026-10-29' } };
 const food = { id: 'p1', name: '식품', unit: '개', workspaceUserId: 'u1', nutritionRevision: 0 };
 const session = { access_token: 'jwt', refresh_token: 'refresh', expires_in: 3600, user: { id: 'u1' } };
 const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
 
-test('registration sends only the chosen product and whole-package normalized snapshot', async () => {
+test('registration sends only the chosen product and public DB values on their own basis', async () => {
   const old = global.fetch, calls = [];
   global.fetch = async (url, options) => { calls.push([url, options]); return response(url.includes('/auth/') ? session : { nutrition_revision: 1, state_revision: 8 }); };
   try {
@@ -20,10 +20,12 @@ test('registration sends only the chosen product and whole-package normalized sn
     assert.ok(url.endsWith('/rest/v1/rpc/fms_save_product_nutrition'));
     assert.equal(options.headers.Authorization, 'Bearer jwt');
     assert.equal(body.p_product_id, 'p1'); assert.equal(body.p_expected_unit, '개'); assert.equal(body.p_expected_nutrition_revision, 0);
-    assert.equal(body.p_nutrition.required[0].value, '600');
+    assert.equal(body.p_nutrition.required[0].value, '200');
+    assert.deepEqual(body.p_nutrition.package, { quantity: '300', unit: 'g' });
+    assert.equal(body.p_nutrition.valueBasis, 'label');
     assert.equal(body.p_nutrition.source.required[0].value, '200');
     assert.equal(body.p_nutrition.provenance.publisher, '식품의약품안전처');
-    assert.equal(body.p_nutrition.basis.type, 'total_package');
+    assert.equal(body.p_nutrition.basis.type, 'per_quantity');
     assert.ok(!JSON.stringify(body).includes('donations'));
   } finally { global.fetch = old; }
 });
@@ -43,6 +45,7 @@ for (const [data, status, message] of [
   [{ message: 'FMS_NUTRITION_REVISION_CONFLICT' }, 409, /새로고침/],
   [{ message: 'FMS_PRODUCT_UNIT_CONFLICT' }, 409, /기준단위/],
   [{ message: 'FMS_PRODUCT_NOT_FOUND' }, 404, /물품/],
+  [{ message: 'FMS_NUTRITION_INVALID' }, 400, /최신 SQL/],
   [{ code: 'PGRST202' }, 404, /SQL/],
 ]) test(`save failure ${data.message || data.code} never reports success`, async () => {
   const old = global.fetch;

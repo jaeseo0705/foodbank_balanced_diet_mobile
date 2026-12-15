@@ -44,6 +44,11 @@ async function openNutritionTask() {
   await act(async () => { byId('fms-product-p1').props.onPress(); });
 }
 
+// Manual entry starts without a unit: the app cannot know whether a package is in g or mL.
+async function chooseGrams() {
+  await act(async () => { byId('manual-package-unit').props.onPress(); });
+  await act(async () => { byId('manual-package-unit-g').props.onPress(); });
+}
 
 function byId(id) {
   return renderer.root.findAllByProps({ testID: id })[0];
@@ -207,6 +212,7 @@ test('manual entry opens without a photo and starts every nutrient empty', async
     byId('manual-package-quantity').props.onChangeText('80');
     for (let i = 1; i <= 9; i++) byId('nutrition-value-A00' + i).props.onChangeText('0');
   });
+  await chooseGrams();
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
@@ -234,9 +240,13 @@ test('public search stays in the app, retries failures and prefills reference da
   expect(byId('food-search-detail')).toBeDefined();
   expect(byId('public-food-attribution').findAllByType(Text).map(n => [n.props.children].flat().join('')).join(' ')).toContain(publicFoods[0].publisher);
   expect(byId('manual-basis-text')).toBeUndefined();
-  expect(byId('nutrition-value-A001').props.value).toBe('');
+  expect(byId('reference-question')).toBeDefined();
+  expect(byId('package-option-estimated').props.accessibilityLabel).toBe('자료의 중량 500 g, 추정');
+  await act(async () => { byId('package-option-entered').props.onPress(); });
+  expect(byId('reference-question')).toBeUndefined();
+  expect(byId('manual-package-unit').props.accessibilityLabel).toContain('g');
   await act(async () => { byId('manual-package-quantity').props.onChangeText('300'); });
-  expect(byId('nutrition-value-A001').props.value).toBe(String(Number(publicFoods[0].raw_values.R) * 3));
+  expect(byId('nutrition-value-A001').props.value).toBe(publicFoods[0].raw_values.R);
   expect(byId('public-food-raw')).toBeUndefined();
   expect(byId('nutrition-normalized-preview')).toBeUndefined();
   expect(byId('nutrition-info-card')).toBeDefined();
@@ -578,7 +588,7 @@ test('inventory reports cloud failures and can retry', async () => {
 
 
 
-test('100g public reference is saved as 300g whole-product values, with the source snapshot retained', async () => {
+test('public reference keeps its 100g values; entered, estimated and unknown total contents are stored separately', async () => {
   await login(); await openNutritionTask();
   const client = createFmsClient.mock.results.at(-1).value;
   const source = { ...publicFoods[0], basis: '100g' };
@@ -587,16 +597,22 @@ test('100g public reference is saved as 300g whole-product values, with the sour
   await act(async () => { byId('public-food-query').props.onChangeText('식품'); });
   await act(async () => { await byId('public-food-search').props.onPress(); });
   await act(async () => { byId(`public-food-${source.source_key}:${source.record_key}`).props.onPress(); });
+  await act(async () => { byId('package-option-entered').props.onPress(); });
+  await act(async () => { await byId('register-nutrition').props.onPress(); });
+  expect(byId('nutrition-registration-message').props.children).toContain('총 내용량을 입력');
+  expect(client.saveNutrition).not.toHaveBeenCalled();
+  await act(async () => { byId('nutrition-register-close').props.onPress(); });
   await act(async () => { byId('manual-package-quantity').props.onChangeText('300'); });
-  const original = Number(source.raw_values.R);
-  expect(byId('nutrition-value-A001').props.value).toBe(String(original * 3));
   client.loadProducts.mockResolvedValueOnce([
     { id: 'p1', name: '시험 물품', barcode: '880001', workspaceUserId: 'u1', unit: '개', nutritionRevision: 1 },
   ]);
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   const [, saved] = client.saveNutrition.mock.calls.at(-1);
   expect(saved.package).toEqual({ quantity: '300', unit: 'g' });
-  expect(saved.required.find(n => n.code === 'A001').value).toBe(String(original * 3));
+  expect(saved.packageStatus).toBe('entered');
+  expect(saved.valueBasis).toBe('label');
+  expect(saved.basis).toMatchObject({ type: 'per_quantity', quantity: '100', unit: 'g' });
+  expect(saved.required.find(n => n.code === 'A001').value).toBe(source.raw_values.R);
   expect(saved.source.required.find(n => n.code === 'A001').value).toBe(source.raw_values.R);
   expect(saved.provenance.publisher).toBe(source.publisher);
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
@@ -609,10 +625,43 @@ test('100g public reference is saved as 300g whole-product values, with the sour
   await act(async () => { byId('public-food-query').props.onChangeText('식품'); });
   await act(async () => { await byId('public-food-search').props.onPress(); });
   await act(async () => { byId(`public-food-${source.source_key}:${source.record_key}`).props.onPress(); });
-  await act(async () => { byId('manual-package-quantity').props.onChangeText('600'); });
+  await act(async () => { byId('package-option-estimated').props.onPress(); });
+  expect([byId('reference-package-value').props.children].flat().join('')).toBe('500 g');
+  await act(async () => { byId('reference-package-change').props.onPress(); });
+  await act(async () => { byId('package-option-unknown').props.onPress(); });
+  expect(byId('reference-package-value').props.children).toBe('미확인');
   await act(async () => { await byId('register-nutrition').props.onPress(); });
-  expect(client.saveNutrition.mock.calls.at(-1)[1].required.find(n => n.code === 'A001').value).toBe(String(original * 6));
-  expect(client.saveNutrition.mock.calls.at(-1)[2]).toBe(1);
+  const [, unknown, revision] = client.saveNutrition.mock.calls.at(-1);
+  expect(unknown.packageStatus).toBe('unknown');
+  expect(unknown.package).toEqual({ quantity: '', unit: 'g' });
+  expect(unknown.required.find(n => n.code === 'A001').value).toBe(source.raw_values.R);
+  expect(revision).toBe(1);
+});
+
+test('a product counted in kg skips the amount question and asks only whether a fish is whole', async () => {
+  await login();
+  const client = createFmsClient.mock.results.at(-1).value, fish = publicFoods.find(f => f.source_key === 'nifs');
+  client.loadProducts.mockResolvedValue([{ id: 'p1', name: '생선', workspaceUserId: 'u1', unit: 'kg', nutritionRevision: 0 }]);
+  await openNutritionTask();
+  client.searchFoods.mockResolvedValue([fish]);
+  const pick = async () => {
+    await act(async () => { await byId('public-food-search').props.onPress(); });
+    await act(async () => { byId(`public-food-${fish.source_key}:${fish.record_key}`).props.onPress(); });
+  };
+  await act(async () => { byId('registration-search').props.onPress(); });
+  await act(async () => { byId('public-food-query').props.onChangeText('가물치'); });
+  await pick();
+  expect(byId('package-option-entered')).toBeUndefined();
+  expect(byId('preparation-option-whole')).toBeDefined();
+  await act(async () => { byId('preparation-option-whole').props.onPress(); });
+  expect([byId('reference-package-value').props.children].flat().join('')).toBe('1 kg');
+  expect(byId('reference-package-change')).toBeUndefined();
+  expect(byId('reference-preparation-value').props.children).toBe('통째로');
+  await act(async () => { await byId('register-nutrition').props.onPress(); });
+  const saved = client.saveNutrition.mock.calls.at(-1)[1];
+  expect(saved.package).toEqual({ quantity: '1', unit: 'kg' });
+  expect(saved.preparation).toEqual({ state: 'whole', wastePercent: '66.3' });
+  expect(saved.required.find(n => n.code === 'A001').value).toBe('100');
 });
 
 
@@ -660,6 +709,7 @@ test('manual entry stays open after validation or save errors and exits only aft
     byId('manual-package-quantity').props.onChangeText('80');
     byId('nutrition-value-A001').props.onChangeText('375');
   });
+  await chooseGrams();
   client.saveNutrition.mockRejectedValueOnce(new Error('저장 연결 실패'));
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   expect(byId('nutrition-registration-message').props.children).toBe('저장 연결 실패');

@@ -45,6 +45,9 @@ export function createFmsClient(onExpired: () => void) {
           if (data?.message === 'FMS_PRODUCT_UNIT_CONFLICT') throw Error('FMS 물품의 기준단위가 변경됐습니다. 물품을 다시 선택해 주세요.');
           if (data?.message === 'FMS_PRODUCT_NOT_FOUND') throw Error(`${deletingNutrition ? '삭제' : '저장'}할 물품을 찾지 못했습니다. 물품을 다시 선택해 주세요.`);
           if (data?.message === 'FMS_NUTRITION_NOT_FOUND') throw Error('삭제할 영양정보가 없습니다. 물품을 새로고침해 주세요.');
+          // An older save function accepts only converted public DB totals.
+          if (data?.message === 'FMS_NUTRITION_INVALID' && (options.body as { p_nutrition?: NutritionRegistration } | undefined)?.p_nutrition?.origin === 'reference')
+            throw Error('유사 식품의 영양정보를 저장하지 못했습니다. 최신 SQL이 적용됐는지 관리자에게 확인해 주세요.');
           throw Error(deletingNutrition ? '영양정보를 삭제하지 못했습니다. 물품을 확인해 주세요.' : '영양정보를 저장하지 못했습니다. 물품과 입력값을 확인해 주세요.');
         }
         if (response.status === 403) throw Error('자료 조회 권한을 확인해 주세요.');

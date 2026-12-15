@@ -1,7 +1,7 @@
 import { act, create } from 'react-test-renderer';
 import { FmsCloudContext } from '../src/context/FmsCloudContext';
 import { FmsNutritionScreen } from '../src/screens/FmsNutritionScreen';
-import { prepareNutritionRegistration } from '../src/lib/nutritionNormalization';
+import { normalizeNutrition, prepareNutritionRegistration } from '../src/lib/nutritionNormalization';
 
 jest.mock('expo-image-picker', () => ({ getPendingResultAsync: jest.fn().mockResolvedValue(null) }));
 
@@ -9,6 +9,8 @@ const nutrient = { code: 'A001', name: '열량', unit: 'kcal', value: '200', sta
 const source = { package: { quantity: '300', unit: 'g' }, basis: { type: 'per_quantity', quantity: '100', unit: 'g', needsReview: false, needsUnitWeight: false }, required: [nutrient], additional: [] };
 const saved = origin => ({ ...prepareNutritionRegistration(source, origin), origin, fmsUnit: '개', savedAt: '2026-12-15T16:00:00Z',
   ...(origin === 'reference' ? { provenance: { name: '유사 식품', publisher: '식품의약품안전처', title: '가공식품 DB', version: '2026-10-29', sourceKey: 'mfds_processed', recordKey: 'r1', basis: '100g', headers: {}, rawValues: {} } } : {}) });
+// Earlier versions stored a public DB reference as totals converted to one FMS unit.
+const converted = () => ({ ...saved('reference'), ...normalizeNutrition(source), valueBasis: 'fms_unit', packageStatus: undefined });
 let renderer, client, products;
 const byId = id => renderer.root.findAllByProps({ testID: id })[0];
 const click = async id => { await act(async () => { await byId(id).props.onPress(); }); };
@@ -72,20 +74,58 @@ test('saved label editing preserves its basis and values, then reloads the new s
   expect(byId('registered-value-A001').props.children).toBe('210 kcal');
 });
 
-test('public DB editing uses retained source values and keeps the attribution', async () => {
+test('the product list opens saved values for editing, and a new registration starts only from that editor', async () => {
+  await click('nutrition-section-register');
+  expect(byId('fms-product-register-p1').props.accessibilityLabel).toBe('등록 식품 수정');
+  expect(byId('fms-product-register-p2').props.accessibilityLabel).toBe('미등록 식품 등록');
+  await click('fms-product-p1');
+  expect(byId('registered-nutrition-editor')).toBeDefined();
+  expect(byId('nutrition-value-A001').props.value).toBe('200');
+  await click('back-button');
+  expect(byId('fms-product-picker')).toBeDefined();
+  await click('fms-product-register-p1');
+  await click('registered-nutrition-restart');
+  expect(byId('registered-nutrition-editor')).toBeUndefined();
+  expect(byId('nutrition-registration-screen')).toBeDefined();
+  expect(client.saveNutrition).not.toHaveBeenCalled();
+});
+
+test('a public DB reference keeps its 100g values while only the total content is edited', async () => {
+  await click('registered-product-p3');
+  expect(byId('registered-value-A001').props.children).toBe('200 kcal');
+  expect([byId('registered-nutrition-package').props.children].flat().join('')).toBe('총 내용량 300 g');
+  await click('registered-nutrition-edit');
+  expect(byId('reference-question')).toBeUndefined();
+  await click('reference-package-change');
+  expect(byId('package-option-estimated')).toBeUndefined();
+  await click('package-option-unknown');
+  await click('register-nutrition');
+  const [, payload] = client.saveNutrition.mock.calls[0];
+  expect(payload.packageStatus).toBe('unknown');
+  expect(payload.required[0].value).toBe('200');
+  await click('nutrition-register-close');
+  await click('registered-product-p3');
+  expect([byId('registered-nutrition-package').props.children].flat().join('')).toBe('총 내용량 미확인');
+});
+
+test('editing a converted record returns to the retained source values and keeps the attribution', async () => {
+  products = products.map(p => p.id === 'p3' ? { ...p, nutrition: converted() } : p);
+  await click('fms-products-refresh');
   await click('registered-product-p3');
   expect(byId('registered-value-A001').props.children).toBe('600 kcal');
   expect(byId('registered-nutrition-kind').props.children).toContain('공공 DB 참고');
   expect(byId('registered-nutrition-attribution')).toBeDefined();
   await click('registered-nutrition-edit');
-  expect(byId('nutrition-value-A001').props.value).toBe('600');
+  expect(byId('nutrition-value-A001').props.value).toBe('200');
   await act(async () => { byId('manual-package-quantity').props.onChangeText('600'); });
-  expect(byId('nutrition-value-A001').props.value).toBe('1200');
+  expect(byId('nutrition-value-A001').props.value).toBe('200');
   await click('register-nutrition');
   const [, payload, revision] = client.saveNutrition.mock.calls[0];
   expect(revision).toBe(7);
   expect(payload.source.required[0].value).toBe('200');
-  expect(payload.required[0].value).toBe('1200');
+  expect(payload.required[0].value).toBe('200');
+  expect(payload.valueBasis).toBe('label');
+  expect(payload.package.quantity).toBe('600');
   expect(payload.provenance.publisher).toBe('식품의약품안전처');
 });
 

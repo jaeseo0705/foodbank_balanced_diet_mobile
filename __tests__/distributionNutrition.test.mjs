@@ -42,3 +42,17 @@ test('unsupported nutrient units are not added to totals and source data is unch
   const result = nutritionPerFmsUnit(row({ nutrition: data })); assert.equal(result.energyKcal, null); assert.equal(result.proteinG, null);
   assert.equal(JSON.stringify(data), before);
 });
+test('per-100g public references use the separate total content, while an unknown amount is never 100g', () => {
+  const reference = patch => nutritionPerFmsUnit(row({ nutrition: saved({ origin: 'reference', packageStatus: 'entered', ...patch }) }));
+  assert.deepEqual(reference(), { energyKcal: 600, proteinG: 15, sodiumMg: 300, saturatedFatG: 6, estimated: true });
+  assert.equal(reference({ packageStatus: 'estimated', package: { quantity: '500', unit: 'g' } }).energyKcal, 1000);
+  const unknown = reference({ packageStatus: 'unknown', package: { quantity: '', unit: 'g' } });
+  assert.equal(unknown.energyKcal, null); assert.match(unknown.reason, /미확인/);
+});
+test('waste is removed only from products registered as whole', () => {
+  const fish = preparation => nutritionPerFmsUnit(row({ unit: 'kg', nutrition: saved({ origin: 'reference', fmsUnit: 'kg', package: { quantity: '1', unit: 'kg' }, preparation,
+    required: [value('A001', '100', 'kcal'), value('A009', '18.27', 'g'), value('A002', '28', 'mg'), value('A007', '0', 'g')] }) }));
+  assert.deepEqual(fish({ state: 'whole', wastePercent: '66.3' }), { energyKcal: 337, proteinG: 61.5699, sodiumMg: 94.36, saturatedFatG: 0, estimated: true });
+  assert.equal(fish({ state: 'prepared', wastePercent: '66.3' }).energyKcal, 1000);
+  for (const invalid of [{ state: 'whole' }, { state: 'whole', wastePercent: '100' }, { state: 'whole', wastePercent: '0' }, { state: 'other', wastePercent: '10' }, 'whole']) assert.equal(fish(invalid).energyKcal, null);
+});

@@ -1,4 +1,4 @@
-import { publicFoodCells, publicFoodNutrition, readPublicFoods } from '../src/lib/publicFood';
+import { publicFoodCells, publicFoodDetails, publicFoodNutrition, readPublicFoods } from '../src/lib/publicFood';
 import foods from './fixtures/publicFoods.json';
 const value = (result, code) => [...result.required, ...result.additional].find(v => v.code === code);
 
@@ -43,6 +43,18 @@ test('qualifiers come from the source, and duplicate aliases require review', ()
   expect(value(result, 'B001').unitQualifier).toBeUndefined();
   expect(value(result, 'A005')).toMatchObject({ state: 'conflict', needsReview: true });
   expect(value(result, 'A005').value).toBeUndefined();
+});
+
+test('listed weight and waste are optional facts read only from their own columns', () => {
+  const details = (food, patch = {}) => publicFoodDetails({ sourceKey: food.source_key, basis: food.basis, headers: food.headers, rawValues: food.raw_values, ...patch });
+  const food = key => foods.find(f => f.source_key === key);
+  expect(details(food('mfds_processed'))).toEqual({ weight: { quantity: '500', unit: 'g' } });
+  expect(details(food('mfds_dish'))).toEqual({ weight: { quantity: '291.9', unit: 'mL' } });
+  expect(details(food('mfds_processed'), { basis: '100ml' })).toEqual({});
+  expect(details(food('rda'))).toEqual({});
+  expect(details(food('nifs'))).toEqual({ wastePercent: '66.3' });
+  expect(details(food('nifs'), { headers: {}, rawValues: {} })).toEqual({});
+  expect(value(publicFoodNutrition(food('rda')), 'A009').value).toBe('9.88');
 });
 
 test('malformed RPC results are rejected, not treated as empty success', () => {

@@ -2,7 +2,9 @@
 -- 기존 public.fms_states + fms_save_state 설정(supabase/schema.sql)이 필요합니다.
 -- 기존 자료/재고는 유지하며, 로그인 계정의 선택한 물품 영양정보만 변경합니다.
 -- 같은 SQL은 다시 실행해도 안전합니다. 모바일에 비밀 키를 넣지 않습니다.
--- 촬영/직접 입력은 표에 적힌 기준 그대로(label), 공공 DB 참고값만 FMS 단위 전체 기준(fms_unit)으로 저장합니다.
+-- 촬영/직접 입력과 공공 DB 참고값 모두 표에 적힌 기준 그대로(label) 저장하고, 총 내용량은 따로 저장합니다.
+-- 공공 DB 참고값은 총 내용량이 미확인(packageStatus = unknown)이어도 저장할 수 있습니다.
+-- 예전에 총 내용량으로 환산해 저장한 참고값(fms_unit)도 그대로 사용할 수 있습니다.
 begin;
 
 create or replace function public.fms_write_product_nutrition(
@@ -30,6 +32,7 @@ declare
   amount text;
   basis_type text;
   value_basis text;
+  package_status text;
 begin
   if owner_id is null then
     raise exception 'FMS_AUTH_REQUIRED' using errcode = '28000';
@@ -73,11 +76,36 @@ begin
       raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
     end if;
     if p_nutrition ->> 'origin' = 'reference' then
-      if value_basis <> 'fms_unit' or basis_type <> 'total_package' then
+      if not ((value_basis = 'fms_unit' and basis_type = 'total_package')
+              or (value_basis = 'label' and basis_type in ('per_quantity','per_serving','per_unit')
+                  and p_nutrition #> '{basis,quantity}' is not null)) then
         raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
       end if;
     elsif value_basis <> 'label' then
       if p_nutrition ? 'valueBasis' or basis_type <> 'total_package' then
+        raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
+      end if;
+    end if;
+    -- Only a public DB reference may keep an estimated or unknown total content, or the
+    -- whole/prepared state of a farm or sea product. Unknown is never replaced with a number.
+    if p_nutrition ? 'packageStatus' and jsonb_typeof(p_nutrition -> 'packageStatus') is distinct from 'string' then
+      raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
+    end if;
+    package_status := coalesce(p_nutrition ->> 'packageStatus','entered');
+    if package_status not in ('entered','estimated','unknown')
+       or (package_status <> 'entered' and (p_nutrition ->> 'origin' <> 'reference' or value_basis <> 'label'))
+       or (package_status = 'unknown' and p_nutrition #>> '{package,quantity}' <> '') then
+      raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
+    end if;
+    if p_nutrition ? 'preparation' then
+      if p_nutrition ->> 'origin' <> 'reference' or value_basis <> 'label'
+         or jsonb_typeof(p_nutrition -> 'preparation') is distinct from 'object'
+         or coalesce(p_nutrition #>> '{preparation,state}','') not in ('whole','prepared')
+         or jsonb_typeof(p_nutrition #> '{preparation,wastePercent}') is distinct from 'string'
+         or p_nutrition #>> '{preparation,wastePercent}' !~ '^[0-9]{1,2}(\.[0-9]{1,2})?$' then
+        raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
+      end if;
+      if (p_nutrition #>> '{preparation,wastePercent}')::numeric <= 0 then
         raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
       end if;
     end if;
@@ -121,13 +149,15 @@ begin
        or jsonb_array_length(p_nutrition #> '{source,additional}') > 299 then
       raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
     end if;
-    amount := p_nutrition #>> '{package,quantity}';
-    if amount !~ '^[0-9]{1,24}(\.[0-9]{1,12})?$'
-       or length(replace(amount,'.','')) > 24 then
-      raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
-    end if;
-    if amount::numeric <= 0 then
-      raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
+    if package_status <> 'unknown' then
+      amount := p_nutrition #>> '{package,quantity}';
+      if amount !~ '^[0-9]{1,24}(\.[0-9]{1,12})?$'
+         or length(replace(amount,'.','')) > 24 then
+        raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
+      end if;
+      if amount::numeric <= 0 then
+        raise exception 'FMS_NUTRITION_INVALID' using errcode = '22023';
+      end if;
     end if;
   end if;
 
