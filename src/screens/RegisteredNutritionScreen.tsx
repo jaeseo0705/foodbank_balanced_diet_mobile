@@ -48,8 +48,14 @@ export function RegisteredNutritionScreen({ food, onBack, onSaved }: { food: Fms
             </Pressable>}
           </View>
           <View style={styles.metadata}>
-            <Text testID="registered-nutrition-kind" style={styles.body}>등록 구분  {registrationKind(saved)}</Text>
-            <Text testID="registered-nutrition-date" style={styles.body}>최근 저장  {registeredDateLabel(saved.savedAt)}</Text>
+            <View style={styles.metadataRow}>
+              <Text testID="registered-nutrition-kind-label" style={styles.body}>등록 구분</Text>
+              <Text testID="registered-nutrition-kind" style={[styles.body, styles.metadataValue]}>{registrationKind(saved)}</Text>
+            </View>
+            <View style={styles.metadataRow}>
+              <Text testID="registered-nutrition-date-label" style={styles.body}>최근 저장</Text>
+              <Text testID="registered-nutrition-date" style={[styles.body, styles.metadataValue]}>{registeredDateLabel(saved.savedAt)}</Text>
+            </View>
           </View>
           {saved.origin === 'reference' && <View testID="registered-nutrition-attribution" style={styles.metadata}>
             <Text style={styles.body}>참고 식품  {provenance?.name ?? '확인 필요'}</Text>
@@ -83,4 +89,6 @@ const styles = StyleSheet.create({
   action: { minHeight: 44, justifyContent: 'center' },
   link: { color: colors.primary, fontSize: 16, fontWeight: '600' },
   metadata: { gap: 6, borderTopWidth: 1, borderTopColor: colors.divider, paddingTop: 12 },
+  metadataRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 16 },
+  metadataValue: { flexShrink: 1, color: colors.text, fontWeight: '600', textAlign: 'right' },
 });

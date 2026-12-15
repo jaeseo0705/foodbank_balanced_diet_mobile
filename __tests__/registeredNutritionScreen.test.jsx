@@ -43,7 +43,10 @@ test('lookup lists only saved records and can search by name or barcode without 
   await click('registered-product-p1');
   expect(byId('registered-nutrition-basis').props.children).toBe('100 g당');
   expect(byId('registered-value-A001').props.children).toBe('200 kcal');
-  expect(byId('registered-nutrition-kind').props.children).toContain('일반 등록');
+  expect(byId('registered-nutrition-kind-label').props.children).toBe('등록 구분');
+  expect(byId('registered-nutrition-kind').props.children).toBe('일반 등록');
+  expect(byId('registered-nutrition-date-label').props.children).toBe('최근 저장');
+  expect(byId('registered-nutrition-date').props.children).toBe('2026.12.16');
   expect(byId('register-nutrition')).toBeUndefined();
   await click('back-button');
   expect(byId('fms-product-search').props.value).toBe('등록 식품');
