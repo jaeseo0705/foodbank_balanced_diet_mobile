@@ -3,163 +3,130 @@ import { AppState } from 'react-native';
 import { FmsCloudContext } from '../src/context/FmsCloudContext';
 import { DistributionScreen } from '../src/screens/DistributionScreen';
 
-const stock = () => ({ revision: 1, warnings: [], products: [
-  { id: 'bread', name: '빵', barcode: '', category: '빵류', unit: '개', quantity: 10, mixed: true, unsafe: false, enabled: true },
-  { id: 'milk', name: '우유', barcode: '', category: '유제품', unit: '팩', quantity: 30, mixed: false, unsafe: false, enabled: true },
-], lots: [
-  { id: 'bread-lot', productId: 'bread', location: '냉장 A', quantity: 10, expiryDate: '2026-12-03', deadlineType: '소비기한' },
-  { id: 'milk-lot', productId: 'milk', location: '냉장 B', quantity: 30, expiryDate: '2026-12-20', deadlineType: '유통기한' },
+const planId = '00000000-0000-4000-8000-000000000001';
+const codes = { A001: ['200', 'kcal'], A002: ['100', 'mg'], A003: ['20', 'g'], A005: ['5', 'g'], A007: ['2', 'g'], A009: ['10', 'g'] };
+const nutrition = { fmsUnit: '모', valueBasis: 'label', origin: 'photo', package: { quantity: '300', unit: 'g' }, basis: { type: 'per_quantity', quantity: '100', unit: 'g' },
+  required: Object.entries(codes).map(([code, [value, unit]]) => ({ code, name: code, state: 'exact', value, unit })), additional: [] };
+const product = (id, name, unit, patch = {}) => ({ id, name, barcode: '', category: '가공식품', unit, quantity: 10, mixed: false, unsafe: false, enabled: true, ...patch });
+const stock = () => ({ revision: 1, warnings: [], products: [product('rice', '즉석밥', '개'), product('tofu', '두부', '모', { nutrition }), product('kimchi', '무김치', '개', { quantity: 0 }), product('snack', '쌀과자', '봉')], lots: [
+  { id: 'rice-lot', productId: 'rice', location: '창고 A', quantity: 100, expiryDate: '2027-06-30', deadlineType: '소비기한' },
+  { id: 'tofu-lot', productId: 'tofu', location: '냉장고', quantity: 20, expiryDate: '2026-12-20', deadlineType: '소비기한' },
+  { id: 'snack-lot', productId: 'snack', location: '창고 A', quantity: 40, expiryDate: '2026-12-14', deadlineType: '소비기한' },
 ] });
-let client, renderer;
+const saved = () => ({ id: planId, revision: 3, date: '2026-12-18', updatedAt: '2026-12-16T00:00:00Z', items: [
+  { productId: 'tofu', name: '두부', unit: '모', quantity: '1', expiryDate: '2026-12-20', deadlineType: '소비기한' },
+  { productId: 'rice', name: '즉석밥', unit: '개', quantity: '3', expiryDate: '2027-06-30', deadlineType: '소비기한' }] });
+let client, renderer, onBack;
 const byId = id => renderer.root.findAllByProps({ testID: id })[0];
-async function enterRecipients(value = '10') {
-  await act(async () => { byId('distribution-recipients').props.onChangeText(value); });
+const press = async id => { await act(async () => { await byId(id).props.onPress(); }); };
+const type = async (id, value) => { await act(async () => { byId(id).props.onChangeText(value); }); };
+const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join('') : node?.children ? text(node.children) : '';
+const shown = id => text(byId(id));
+const checked = id => renderer.root.findAll(node => node.props.testID === id && node.props.accessibilityState)[0].props.accessibilityState.checked;
+const order = prefix => [...new Set(renderer.root.findAll(node => typeof node.props.testID === 'string' && node.props.testID.startsWith(prefix)).map(node => node.props.testID))];
+async function render(plans = [saved()]) {
+  onBack = jest.fn();
+  client = { loadDistributionInventory: jest.fn().mockResolvedValue(stock()), loadDistributionPlans: jest.fn().mockResolvedValue(plans),
+    saveDistributionPlan: jest.fn().mockResolvedValue({ revision: 1, updatedAt: 'now' }), deleteDistributionPlan: jest.fn().mockResolvedValue(undefined) };
+  await act(async () => { renderer = create(<FmsCloudContext.Provider value={client}><DistributionScreen onBack={onBack} /></FmsCloudContext.Provider>); });
 }
-async function recommend() { await act(async () => { await byId('distribution-recommend').props.onPress(); }); }
-beforeEach(async () => {
-  jest.useFakeTimers();
-  jest.setSystemTime(new Date('2026-12-02T03:00:00Z'));
-  client = { loadDistributionInventory: jest.fn().mockResolvedValue(stock()), saveNutrition: jest.fn() };
-  await act(async () => { renderer = create(<FmsCloudContext.Provider value={client}><DistributionScreen onBack={jest.fn()} /></FmsCloudContext.Provider>); });
-  await act(async () => { byId('distribution-date').props.onChangeText('2026-12-02'); });
-});
+async function addTofu() { await press('plan-new'); await type('plan-date', '2026-12-18'); await press('plan-add'); await press('plan-choose-tofu'); await press('plan-add-confirm'); }
+beforeEach(async () => { jest.useFakeTimers(); jest.setSystemTime(new Date('2026-12-16T03:00:00Z')); await render(); });
 afterEach(async () => { await act(async () => { renderer.unmount(); }); jest.restoreAllMocks(); jest.useRealTimers(); });
 
-test('recipients are required and no priority choice is needed to recommend', async () => {
-  await recommend();
-  expect(byId('distribution-error')).toBeDefined();
-  await enterRecipients(); await recommend();
-  expect(byId('distribution-result')).toBeDefined();
-  expect(byId('distribution-result-bread')).toBeDefined();
-  expect(byId('distribution-total-bread').props.children.join('')).toContain('전체 필요 10 개');
-  expect(client.loadDistributionInventory).toHaveBeenCalledTimes(2);
-  expect(client.saveNutrition).not.toHaveBeenCalled();
+test('saved plans are listed without recipients or stock, and an empty list still allows a new plan', async () => {
+  expect(shown(`plan-${planId}`)).toContain('12월 18일 배분'); expect(shown(`plan-${planId}`)).toContain('두부, 즉석밥');
+  expect(shown(`plan-${planId}`)).not.toContain('재고');
+  await act(async () => { renderer.unmount(); }); await render([]);
+  expect(byId('plan-list-empty')).toBeDefined(); expect(byId('plan-new')).toBeDefined();
 });
 
-test('equal per-person quantity edits recalculate totals and excessive quantities show an issue', async () => {
-  await enterRecipients(); await recommend();
-  await act(async () => { byId('distribution-quantity-milk').props.onChangeText('2'); });
-  expect(byId('distribution-nutrition')).toBeUndefined();
-  await act(async () => { byId('distribution-apply-quantities').props.onPress(); });
-  expect(byId('distribution-total-milk').props.children.join('')).toContain('전체 필요 20 팩');
-  await act(async () => { byId('distribution-quantity-milk').props.onChangeText('4'); });
-  await act(async () => { byId('distribution-apply-quantities').props.onPress(); });
-  expect(byId('distribution-infeasible') || byId('distribution-error')).toBeDefined();
-  expect(byId('distribution-result-milk')).toBeDefined();
-  expect(byId('distribution-quantity-milk').props.value).toBe('4');
-  await act(async () => { byId('distribution-quantity-milk').props.onChangeText('3'); });
-  await act(async () => { byId('distribution-apply-quantities').props.onPress(); });
-  expect(byId('distribution-error')).toBeUndefined();
-  expect(byId('distribution-total-milk').props.children.join('')).toContain('전체 필요 30 팩');
+test('a plan is composed by hand and saved with per-person quantities only', async () => {
+  await press('plan-new');
+  expect(byId('plan-empty')).toBeDefined(); expect(byId('plan-save').props.disabled).toBe(true);
+  await type('plan-date', '2026-12-18'); await press('plan-add');
+  await press('plan-choose-tofu'); await press('plan-choose-kimchi'); await type('plan-choose-quantity-tofu', '2');
+  await press('plan-add-confirm');
+  expect(shown('plan-item-tofu')).toContain('소비기한 2026-12-20'); expect(shown('plan-item-tofu')).not.toContain('재고');
+  expect(byId('plan-recommend')).toBeUndefined();
+  await press('plan-save');
+  const [id, revision, date, items] = client.saveDistributionPlan.mock.calls[0];
+  expect(id).toMatch(/^[0-9a-f-]{36}$/); expect(revision).toBe(0); expect(date).toBe('2026-12-18');
+  expect(items).toEqual([{ productId: 'tofu', name: '두부', unit: '모', quantity: '2', expiryDate: '2026-12-20', deadlineType: '소비기한' },
+    { productId: 'kimchi', name: '무김치', unit: '개', quantity: '1', expiryDate: '', deadlineType: '' }]);
+  expect(byId('distribution-screen')).toBeDefined(); expect(client.loadDistributionPlans).toHaveBeenCalledTimes(2);
 });
 
-test('priority selection invalidates the previous result and a chosen product can be explicitly removed', async () => {
-  await enterRecipients(); await recommend();
-  await act(async () => { byId('distribution-priority-bread-lot').props.onPress(); });
-  expect(byId('distribution-result')).toBeUndefined();
-  await recommend();
-  await act(async () => { byId('distribution-remove-bread').props.onPress(); });
-  expect(byId('distribution-result-bread')).toBeUndefined();
-  expect(byId('distribution-priority-bread-lot').props.accessibilityState.checked).toBe(false);
-  await act(async () => { byId('distribution-add-bread-lot').props.onPress(); });
-  expect(byId('distribution-result-bread')).toBeDefined();
+test('expired products are shown last and cannot be chosen', async () => {
+  await press('plan-new'); await type('plan-date', '2026-12-18'); await press('plan-add');
+  expect(order('plan-choose-')).toEqual(['plan-choose-tofu', 'plan-choose-rice', 'plan-choose-kimchi', 'plan-choose-snack']);
+  expect(byId('plan-choose-snack').props.disabled).toBe(true); expect(shown('plan-choose-snack')).toContain('기한 경과');
+  expect(byId('plan-choose-kimchi').props.disabled).toBe(false);
 });
 
-test('refresh invalidates results and retains an explicit error if the latest stock cannot be loaded', async () => {
-  await enterRecipients(); await recommend();
-  client.loadDistributionInventory.mockRejectedValueOnce(new Error('연결을 확인해 주세요.'));
-  await act(async () => { await byId('distribution-refresh').props.onPress(); });
-  expect(byId('distribution-result')).toBeUndefined();
-  expect(byId('distribution-load-error').props.children).toBe('연결을 확인해 주세요.');
-  expect(byId('distribution-recommend')).toBeUndefined();
+test('moving the date past an expiry marks the item and blocks saving until it is removed', async () => {
+  await addTofu(); await type('plan-date', '2026-12-21');
+  expect(shown('plan-item-tofu')).toContain('기한 경과');
+  await press('plan-save'); expect(shown('plan-error')).toContain('두부'); expect(client.saveDistributionPlan).not.toHaveBeenCalled();
+  await type('plan-date', '2026-12-10'); await press('plan-save'); expect(shown('plan-error')).toContain('오늘 이후');
+  await type('plan-date', '2026-12-18'); await press('plan-save'); expect(client.saveDistributionPlan).toHaveBeenCalledTimes(1);
 });
 
-test('returning to the app rereads stock and invalidates the prior recommendation', async () => {
+test('nutrition shows nine nutrients, counts exclusions and explains them per product', async () => {
+  await press(`plan-${planId}`);
+  expect(order('plan-nutrient-')).toHaveLength(9);
+  expect(shown('plan-nutrient-A001')).toBe('열량1개 제외600 kcal'); expect(shown('plan-nutrient-A004')).toBe('당류2개 제외미확인');
+  expect(shown('plan-excluded')).toContain('2개');
+  await press('plan-excluded');
+  expect(shown('plan-excluded-dialog')).toContain('당류, 트랜스지방, 콜레스테롤 값 없음'); expect(shown('plan-excluded-dialog')).toContain('영양정보 미등록');
+  await press('plan-excluded-close'); await type('plan-quantity-tofu', '2'); expect(shown('plan-nutrient-A001')).toContain('1,200 kcal');
+});
+
+test('recommendation conditions are prepared without calculating a recommendation', async () => {
+  await press('plan-new'); await type('plan-date', '2026-12-18'); await press('plan-recommend');
+  expect(byId('plan-recipients')).toBeDefined(); expect(byId('plan-near-days')).toBeUndefined(); expect(byId('plan-energy')).toBeUndefined();
+  await press('plan-more'); expect(byId('plan-near-days').props.value).toBe('3'); expect(byId('plan-energy')).toBeDefined();
+  expect(order('plan-priority-').filter(id => id.endsWith('-lot'))).toEqual(['plan-priority-tofu-lot', 'plan-priority-rice-lot', 'plan-priority-snack-lot']);
+  expect(shown('plan-priority-tofu-lot')).toContain('냉장고 · 재고 20 모'); expect(shown('plan-priority-tofu-lot')).not.toContain('FMS');
+  await press('plan-priority-tofu-lot'); expect(checked('plan-priority-tofu-lot')).toBe(true);
+  expect(byId('plan-priority-snack-lot').props.disabled).toBe(true); expect(byId('plan-recommend-run').props.disabled).toBe(true);
+  await type('plan-recipients', '30'); await press('back-button'); await press('plan-recommend');
+  expect(byId('plan-recipients').props.value).toBe('30'); expect(checked('plan-priority-tofu-lot')).toBe(true);
+});
+
+test('leaving with changes asks once, and an unchanged plan closes immediately', async () => {
+  await press(`plan-${planId}`); expect(byId('plan-save').props.disabled).toBe(true);
+  await press('back-button'); expect(byId('distribution-screen')).toBeDefined();
+  await press(`plan-${planId}`); await press('plan-remove-rice'); await press('back-button');
+  expect(byId('plan-leave-dialog')).toBeDefined(); await press('plan-leave-stay'); expect(byId('plan-item-tofu')).toBeDefined();
+  await press('back-button'); await press('plan-leave-discard');
+  expect(byId('distribution-screen')).toBeDefined(); expect(client.saveDistributionPlan).not.toHaveBeenCalled();
+  await press(`plan-${planId}`); await press('plan-remove-rice'); await press('back-button'); await press('plan-leave-save');
+  expect(client.saveDistributionPlan.mock.calls[0].slice(0, 3)).toEqual([planId, 3, '2026-12-18']);
+});
+
+test('a failed save keeps the composed plan and the same ID for a retry', async () => {
+  await addTofu(); client.saveDistributionPlan.mockRejectedValueOnce(new Error('인터넷 연결을 확인한 뒤 다시 시도해 주세요.'));
+  await press('plan-save'); expect(shown('plan-error')).toContain('인터넷'); expect(byId('plan-item-tofu')).toBeDefined();
+  await press('plan-save'); const calls = client.saveDistributionPlan.mock.calls; expect(calls).toHaveLength(2); expect(calls[0][0]).toBe(calls[1][0]);
+});
+
+test('deleting asks first and uses the opened revision', async () => {
+  await press(`plan-${planId}`); await press('plan-delete'); expect(client.deleteDistributionPlan).not.toHaveBeenCalled();
+  await press('plan-delete-confirm'); expect(client.deleteDistributionPlan).toHaveBeenCalledWith(planId, 3); expect(byId('distribution-screen')).toBeDefined();
+});
+
+test('returning to the app refreshes stock and keeps the composed plan', async () => {
   const spy = jest.spyOn(AppState, 'addEventListener');
-  await act(async () => { renderer.unmount(); renderer = create(<FmsCloudContext.Provider value={client}><DistributionScreen onBack={jest.fn()} /></FmsCloudContext.Provider>); });
-  await act(async () => { byId('distribution-date').props.onChangeText('2026-12-02'); });
-  await enterRecipients(); await recommend();
-  const callback = spy.mock.calls.find(([event]) => event === 'change')[1];
-  await act(async () => { callback('active'); });
-  expect(byId('distribution-result')).toBeUndefined();
-  expect(client.loadDistributionInventory.mock.calls.length).toBeGreaterThanOrEqual(3);
+  await addTofu(); const before = client.loadDistributionInventory.mock.calls.length;
+  await act(async () => { spy.mock.calls.filter(([event]) => event === 'change').at(-1)[1]('active'); });
+  expect(client.loadDistributionInventory.mock.calls.length).toBe(before + 1); expect(byId('plan-item-tofu')).toBeDefined();
 });
 
-test('a past distribution date cannot make currently expired lots eligible again', async () => {
-  await enterRecipients();
-  await act(async () => { byId('distribution-date').props.onChangeText('2026-11-30'); });
-  await recommend();
-  expect(byId('distribution-result')).toBeUndefined();
-  expect(byId('distribution-error').props.children).toContain('오늘 이후');
-});
-
-test('a failed fresh recommendation request never leaves the previous result visible', async () => {
-  await enterRecipients(); await recommend();
-  client.loadDistributionInventory.mockRejectedValueOnce(new Error('최신 재고 확인 실패'));
-  await recommend();
-  expect(byId('distribution-result')).toBeUndefined();
-  expect(byId('distribution-error').props.children).toBe('최신 재고 확인 실패');
-  expect(byId('distribution-recipients').props.value).toBe('10');
-  expect(byId('distribution-recommend').props.disabled).toBe(false);
-});
-
-test('fresh recommendation reading freezes conditions until the requested snapshot arrives', async () => {
-  await enterRecipients();
-  let finish, pending;
-  client.loadDistributionInventory.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  await act(async () => { pending = byId('distribution-recommend').props.onPress(); });
-  expect(byId('distribution-recipients').props.editable).toBe(false);
-  expect(byId('distribution-date').props.editable).toBe(false);
-  expect(byId('distribution-priority-bread-lot').props.disabled).toBe(true);
-  expect(byId('distribution-recommend').props.disabled).toBe(true);
-  await act(async () => { finish(stock()); await pending; });
-  expect(byId('distribution-result')).toBeDefined();
-  expect(byId('distribution-recipients').props.editable).toBe(true);
-});
-
-test('manual addition accepts an explicit common fractional quantity for bulk stock', async () => {
-  const latest = stock();
-  latest.products.push({ id: 'rice', name: '쌀', barcode: '', category: '곡물류', unit: 'kg', quantity: 0.3, mixed: false, unsafe: false, enabled: true });
-  latest.lots.push({ id: 'rice-lot', productId: 'rice', location: '창고 C', quantity: 0.3, expiryDate: '2026-12-25', deadlineType: '소비기한' });
-  client.loadDistributionInventory.mockResolvedValue(latest);
-  await enterRecipients('3');
-  await act(async () => { byId('distribution-item-count').props.onChangeText('1'); });
-  await recommend();
-  expect(byId('distribution-result-rice')).toBeUndefined();
-  await act(async () => { byId('distribution-add-quantity-rice-lot').props.onChangeText('0.05'); });
-  await act(async () => { byId('distribution-add-rice-lot').props.onPress(); });
-  expect(byId('distribution-quantity-rice').props.value).toBe('0.05');
-  expect(byId('distribution-total-rice').props.children.join('')).toContain('전체 필요 0.15 kg');
-});
-
-test('a priority lot removed in the newest snapshot is reported and can be explicitly cleared', async () => {
-  await enterRecipients();
-  await act(async () => { byId('distribution-priority-bread-lot').props.onPress(); });
-  const latest = stock();
-  latest.products[0].quantity = 0;
-  latest.lots = latest.lots.filter(lot => lot.id !== 'bread-lot');
-  client.loadDistributionInventory.mockResolvedValueOnce(latest);
-  await recommend();
-  expect(byId('distribution-infeasible')).toBeDefined();
-  expect(byId('distribution-clear-priority')).toBeDefined();
-  await act(async () => { byId('distribution-clear-priority').props.onPress(); });
-  expect(byId('distribution-result')).toBeUndefined();
-  expect(byId('distribution-clear-priority')).toBeUndefined();
-});
-
-test('a rejected direct addition preserves the current basket and the quantity to correct', async () => {
-  await enterRecipients();
-  await act(async () => { byId('distribution-item-count').props.onChangeText('1'); });
-  await recommend();
-  expect(byId('distribution-result-milk')).toBeUndefined();
-  await act(async () => { byId('distribution-add-quantity-milk-lot').props.onChangeText('100'); });
-  await act(async () => { byId('distribution-add-milk-lot').props.onPress(); });
-  expect(byId('distribution-result-bread')).toBeDefined();
-  expect(byId('distribution-result-milk')).toBeUndefined();
-  expect(byId('distribution-add-quantity-milk-lot').props.value).toBe('100');
-  expect(byId('distribution-error')).toBeDefined();
-  await act(async () => { byId('distribution-add-quantity-milk-lot').props.onChangeText('2'); });
-  await act(async () => { byId('distribution-add-milk-lot').props.onPress(); });
-  expect(byId('distribution-error')).toBeUndefined();
-  expect(byId('distribution-total-milk').props.children.join('')).toContain('전체 필요 20 팩');
+test('list and stock errors are shown with a retry', async () => {
+  client.loadDistributionPlans.mockRejectedValueOnce(new Error('배분안 저장 기능의 SQL이 아직 적용되지 않았습니다.'));
+  await press('plan-refresh'); expect(shown('plan-list-error')).toContain('SQL'); expect(byId('plan-new')).toBeUndefined();
+  await press('plan-list-retry'); client.loadDistributionInventory.mockRejectedValueOnce(new Error('재고 오류'));
+  await press('plan-new'); await press('plan-add'); expect(shown('plan-stock-error')).toBe('재고 오류');
+  await press('plan-stock-retry'); expect(byId('plan-choose-tofu')).toBeDefined();
 });

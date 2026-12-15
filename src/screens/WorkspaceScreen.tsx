@@ -16,7 +16,8 @@ export function WorkspaceScreen({ onLogout }: { onLogout: () => void }) {
   const backTarget = screen === 'settings' || screen === 'about' ? 'profile' : 'home';
 
   useEffect(() => {
-    if (screen === 'home' || screen === 'nutrition-calculation') return;
+    // These screens ask before discarding entered content, so they handle Back themselves.
+    if (screen === 'home' || screen === 'distribution' || screen === 'nutrition-calculation') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       setScreen(backTarget);
       return true;

@@ -13,7 +13,7 @@
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
     "test": "npm run test:domain && jest --runInBand",
-    "test:domain": "node --experimental-strip-types --test __tests__/inventory.test.mjs __tests__/nutritionNormalization.test.mjs __tests__/nutritionSave.test.mjs __tests__/mealRequest.test.mjs __tests__/homeSummary.test.mjs",
+    "test:domain": "node --experimental-strip-types --test __tests__/inventory.test.mjs __tests__/nutritionNormalization.test.mjs __tests__/nutritionSave.test.mjs __tests__/mealRequest.test.mjs __tests__/homeSummary.test.mjs __tests__/distributionStock.test.mjs __tests__/distributionNutrition.test.mjs __tests__/distributionRecommendation.test.mjs __tests__/distributionPlan.test.mjs __tests__/distributionClient.test.mjs __tests__/registeredNutrition.test.mjs",
     "export": "expo export --platform all",
     "test:web": "node scripts/check-web.mjs",
     "test:inventory": "node --experimental-strip-types --test __tests__/inventory.test.mjs"

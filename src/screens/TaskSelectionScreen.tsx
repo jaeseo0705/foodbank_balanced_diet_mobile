@@ -9,7 +9,7 @@ import { colors } from '../theme';
 export const tasks: ReadonlyArray<{ id: TaskId; label: string }> = [
   { id: 'nutrition-registration', label: '영양성분 등록' },
   { id: 'inventory', label: '재고 현황' },
-  { id: 'distribution', label: '배분 추천' },
+  { id: 'distribution', label: '배분' },
   { id: 'nutrition-calculation', label: '맞춤 식단' },
 ];
 

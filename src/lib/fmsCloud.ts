@@ -5,6 +5,7 @@ import type { NutritionRegistration } from './nutritionNormalization';
 import { readMealContexts, validateMealRequest, type MealContext, type MealRequestDetails } from './mealRequest';
 import { buildDistributionStock, distributionCollections } from './distributionStock';
 import type { DistributionStock } from './distribution.types';
+import { readPlans, validatePlan, type DistributionPlan, type PlanItem } from './distributionPlan';
 // Same public client configuration as FMS. Never use a service_role/secret key.
 const baseUrl = 'https://aqbmgufdixxhvtmmrwyp.supabase.co';
 const publicKey = 'sb_publishable_AUZp6KJ0LDAaWrBMIS3n_g_PfrKVRAy';
@@ -37,6 +38,11 @@ export function createFmsClient(onExpired: () => void) {
           if (['FMS_PROVISION_NOT_AVAILABLE', 'FMS_MEAL_LINE_NOT_AVAILABLE'].includes(data?.message)) throw Error('제공 내역 또는 물품 설정이 변경됐습니다. 배분 내역을 다시 불러와 주세요.');
           if (data?.message === 'FMS_MEAL_QUANTITY_EXCEEDED') throw Error('실제 배분 수량을 초과할 수 없습니다. 수량을 확인해 주세요.');
           throw Error('혼합 물품 설정 또는 식단 물품 정보를 처리하지 못했습니다. 다시 불러온 뒤 확인해 주세요.');
+        }
+        if (path.endsWith('_distribution_plans') || path.endsWith('_distribution_plan')) {
+          if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('배분안 저장 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
+          if (data?.message === 'FMS_PLAN_REVISION_CONFLICT') throw Error('다른 화면에서 배분안이 변경됐거나 이전 저장이 완료됐을 수 있습니다. 배분안 목록을 새로고침해 확인해 주세요.');
+          throw Error(`배분안을 ${path.endsWith('_plans') ? '불러오지' : path.includes('_delete_') ? '삭제하지' : '저장하지'} 못했습니다. 다시 시도해 주세요.`);
         }
         const deletingNutrition = path.endsWith('/fms_delete_product_nutrition');
         if (deletingNutrition || path.endsWith('/fms_save_product_nutrition')) {
@@ -180,7 +186,31 @@ export function createFmsClient(onExpired: () => void) {
     if (!reply || !Number.isSafeInteger(reply.revision) || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 배분 내역을 다시 불러와 주세요.');
     return { revision: reply.revision, updatedAt: reply.updated_at };
   }
-  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, clear };
+  async function loadDistributionPlans(): Promise<DistributionPlan[]> {
+    const jwt = await token(), current = generation;
+    const rows = await request('/rest/v1/rpc/fms_list_distribution_plans', { token: jwt, body: {} });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    return readPlans(rows);
+  }
+  // expectedRevision 0 creates the plan. Nothing here changes FMS stock or provisions.
+  async function saveDistributionPlan(id: string, expectedRevision: number, date: string, items: PlanItem[]): Promise<{ revision: number; updatedAt: string }> {
+    validatePlan(date, items);
+    const snapshot = items.map(({ productId, name, unit, quantity, expiryDate, deadlineType }) => ({ productId, name, unit, quantity: quantity.trim(), expiryDate, deadlineType }));
+    const jwt = await token(), current = generation;
+    const reply = await request('/rest/v1/rpc/fms_save_distribution_plan', { token: jwt, body: {
+      p_plan_id: id, p_expected_revision: expectedRevision, p_plan_date: date, p_items: snapshot,
+    } });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (!reply || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 배분안 목록을 새로고침해 확인해 주세요.');
+    return { revision: reply.revision, updatedAt: reply.updated_at };
+  }
+  async function deleteDistributionPlan(id: string, expectedRevision: number): Promise<void> {
+    const jwt = await token(), current = generation;
+    const reply = await request('/rest/v1/rpc/fms_delete_distribution_plan', { token: jwt, body: { p_plan_id: id, p_expected_revision: expectedRevision } });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (reply?.deleted !== id) throw Error('삭제 결과를 확인하지 못했습니다. 배분안 목록을 새로고침해 확인해 주세요.');
+  }
+  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, loadDistributionPlans, saveDistributionPlan, deleteDistributionPlan, clear };
 }
 
 

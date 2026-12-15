@@ -22,7 +22,7 @@ jest.mock('../src/lib/fmsCloud', () => ({ createFmsClient: jest.fn(() => ({
     { id: 'p2', name: '품절 물품', barcode: '880002', category: '식품', unit: '봉', quantity: 0 },
   ]),
   searchFoods: jest.fn().mockResolvedValue([]), saveNutrition: jest.fn().mockResolvedValue(1),
-  loadMealContexts: jest.fn().mockResolvedValue([]),
+  loadMealContexts: jest.fn().mockResolvedValue([]), loadDistributionPlans: jest.fn().mockResolvedValue([]),
   loadDistributionInventory: jest.fn().mockResolvedValue({ revision: 1, products: [], lots: [], warnings: [] }),
   setNutritionRegistrationMode: jest.fn().mockResolvedValue(1),
   saveMealRequest: jest.fn().mockResolvedValue({ revision: 1, updatedAt: '2026-12-02T12:00:00Z' }),
@@ -123,7 +123,7 @@ test('backgrounding does not register an automatic logout handler', async () => 
 test.each([
   ['nutrition-registration', '영양성분 등록'],
   ['inventory', '재고 현황'],
-  ['distribution', '배분 추천'],
+  ['distribution', '배분'],
   ['nutrition-calculation', '맞춤 식단'],
 ])('task %s opens its section and returns home', async (id, label) => {
   await login();
@@ -138,8 +138,8 @@ test.each([
   }
   if (id === 'distribution') {
     expect(byId('distribution-screen')).toBeDefined();
-    expect(byId('distribution-load-error')).toBeUndefined();
-    expect(byId('distribution-recipients')).toBeDefined();
+    expect(byId('plan-list-error')).toBeUndefined();
+    expect(byId('plan-list-empty')).toBeDefined();
   }
   await act(async () => { byId('back-button').props.onPress(); });
   expect(byId('task-selection-screen')).toBeDefined();
