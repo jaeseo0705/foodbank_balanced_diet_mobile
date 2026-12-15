@@ -116,12 +116,13 @@ FMS와 **같은 Supabase 프로젝트**의 SQL Editor에서 아래 두 파일을
 
 | 파일 | 설치되는 것 |
 | --- | --- |
-| [`supabase/product-nutrition.sql`](supabase/product-nutrition.sql) | 물품 영양정보 저장 RPC `fms_save_product_nutrition` |
+| [`supabase/product-nutrition.sql`](supabase/product-nutrition.sql) | 물품 영양정보 저장·삭제 RPC `fms_save_product_nutrition`, `fms_delete_product_nutrition` |
 | [`supabase/mixed-food.sql`](supabase/mixed-food.sql) | 영양정보 등록 제외 설정 RPC, 맞춤 식단 준비 테이블과 RPC |
 
 - 공공 식품 DB 검색(`fms_food_search`)은 FMS 웹 저장소의 공공 DB SQL과 적용된 자료를 사용합니다.
 - 앱은 공개용 URL과 publishable key만 사용합니다. service_role·secret key는 쓰지 않습니다. 계정별 권한(RLS)은 서버 설정을 그대로 따릅니다.
 - SQL을 설치하지 않으면 앱은 저장을 성공으로 표시하지 않고 설치가 필요하다고 안내합니다.
+- 기존에 저장 SQL을 적용한 Supabase 프로젝트에서도 영양정보 삭제를 사용하려면 최신 `product-nutrition.sql`을 SQL Editor에서 실행합니다.
 
 ---
 

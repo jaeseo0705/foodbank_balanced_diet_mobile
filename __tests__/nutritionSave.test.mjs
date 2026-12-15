@@ -61,3 +61,21 @@ test('a save reply after logout is rejected', async () => {
   } finally { global.fetch = old; }
 });
 
+
+test('deletes only the selected product nutrition through the revision-checked RPC', async () => {
+  const calls = [], original = global.fetch;
+  global.fetch = async (url, options) => {
+    calls.push([url, options]);
+    return response(url.includes('/auth/') ? session : { nutrition_revision: 8 });
+  };
+  try {
+    const client = createFmsClient(() => {});
+    await client.signIn('x@y.z', 'pw');
+    assert.equal(await client.deleteNutrition(food, 7), 8);
+    const [url, options] = calls.at(-1);
+    assert.ok(url.endsWith('/rest/v1/rpc/fms_delete_product_nutrition'));
+    assert.deepEqual(JSON.parse(options.body), {
+      p_product_id: 'p1', p_expected_unit: '개', p_expected_nutrition_revision: 7,
+    });
+  } finally { global.fetch = original; }
+});

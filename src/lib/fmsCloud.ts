@@ -38,12 +38,14 @@ export function createFmsClient(onExpired: () => void) {
           if (data?.message === 'FMS_MEAL_QUANTITY_EXCEEDED') throw Error('실제 배분 수량을 초과할 수 없습니다. 수량을 확인해 주세요.');
           throw Error('혼합 물품 설정 또는 식단 물품 정보를 처리하지 못했습니다. 다시 불러온 뒤 확인해 주세요.');
         }
-        if (path.endsWith('/fms_save_product_nutrition')) {
-          if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('영양정보 저장 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
+        const deletingNutrition = path.endsWith('/fms_delete_product_nutrition');
+        if (deletingNutrition || path.endsWith('/fms_save_product_nutrition')) {
+          if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error(`영양정보 ${deletingNutrition ? '삭제' : '저장'} 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.`);
           if (data?.message === 'FMS_NUTRITION_REVISION_CONFLICT') throw Error('다른 화면에서 영양정보가 변경됐거나 이전 저장이 완료됐을 수 있습니다. 물품 선택에서 새로고침한 뒤 확인해 주세요.');
           if (data?.message === 'FMS_PRODUCT_UNIT_CONFLICT') throw Error('FMS 물품의 기준단위가 변경됐습니다. 물품을 다시 선택해 주세요.');
-          if (data?.message === 'FMS_PRODUCT_NOT_FOUND') throw Error('저장할 물품을 찾지 못했습니다. 물품을 다시 선택해 주세요.');
-          throw Error('영양정보를 저장하지 못했습니다. 물품과 입력값을 확인해 주세요.');
+          if (data?.message === 'FMS_PRODUCT_NOT_FOUND') throw Error(`${deletingNutrition ? '삭제' : '저장'}할 물품을 찾지 못했습니다. 물품을 다시 선택해 주세요.`);
+          if (data?.message === 'FMS_NUTRITION_NOT_FOUND') throw Error('삭제할 영양정보가 없습니다. 물품을 새로고침해 주세요.');
+          throw Error(deletingNutrition ? '영양정보를 삭제하지 못했습니다. 물품을 확인해 주세요.' : '영양정보를 저장하지 못했습니다. 물품과 입력값을 확인해 주세요.');
         }
         if (response.status === 403) throw Error('자료 조회 권한을 확인해 주세요.');
         throw Error('FMS 자료를 불러오지 못했습니다. 다시 시도해 주세요.');
@@ -126,19 +128,24 @@ export function createFmsClient(onExpired: () => void) {
     return rows.length ? buildDistributionStock({ ...rows[0], stockMovements: rows[0].stockMovements ?? [] })
       : { revision: 0, products: [], lots: [], warnings: [] };
   }
-  async function saveNutrition(food: FmsFood, nutrition: NutritionRegistration, expectedRevision: number) {
+  async function writeNutrition(food: FmsFood, nutrition: NutritionRegistration | null, expectedRevision: number) {
     const jwt = await token(), current = generation;
     if (food.workspaceUserId !== session!.user.id) throw Error('현재 계정의 물품을 다시 선택해 주세요.');
     if (!food.unit?.trim()) throw Error('먼저 FMS에서 물품의 기준단위를 입력해 주세요.');
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw Error('물품의 저장 상태를 다시 확인해 주세요.');
-    const reply = await request('/rest/v1/rpc/fms_save_product_nutrition', { token: jwt, body: {
+    const endpoint = nutrition === null ? 'fms_delete_product_nutrition' : 'fms_save_product_nutrition';
+    const reply = await request(`/rest/v1/rpc/${endpoint}`, { token: jwt, body: {
       p_product_id: food.id, p_expected_nutrition_revision: expectedRevision,
-      p_expected_unit: food.unit, p_nutrition: nutrition,
+      p_expected_unit: food.unit, ...(nutrition === null ? {} : { p_nutrition: nutrition }),
     } });
     if (generation !== current) throw Error('다시 로그인해 주세요.');
-    if (!reply || !Number.isSafeInteger(reply.nutrition_revision) || reply.nutrition_revision !== expectedRevision + 1) throw Error('저장 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.');
+    if (!reply || !Number.isSafeInteger(reply.nutrition_revision) || reply.nutrition_revision !== expectedRevision + 1) throw Error(`${nutrition === null ? '삭제' : '저장'} 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.`);
     return reply.nutrition_revision as number;
   }
+  const saveNutrition = (food: FmsFood, nutrition: NutritionRegistration, expectedRevision: number) =>
+    writeNutrition(food, nutrition, expectedRevision);
+  const deleteNutrition = (food: FmsFood, expectedRevision: number) =>
+    writeNutrition(food, null, expectedRevision);
   async function setNutritionRegistrationMode(food: FmsFood, mode: 'individual' | 'mixed'): Promise<number> {
     const jwt = await token(), current = generation;
     if (food.workspaceUserId !== session!.user.id) throw Error('현재 계정의 물품을 다시 선택해 주세요.');
@@ -170,7 +177,7 @@ export function createFmsClient(onExpired: () => void) {
     if (!reply || !Number.isSafeInteger(reply.revision) || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 배분 내역을 다시 불러와 주세요.');
     return { revision: reply.revision, updatedAt: reply.updated_at };
   }
-  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, clear };
+  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, clear };
 }
 
 

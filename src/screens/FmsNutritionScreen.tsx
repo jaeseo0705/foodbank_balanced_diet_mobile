@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
@@ -9,8 +9,30 @@ import { NutritionRegistrationScreen } from './NutritionRegistrationScreen';
 import { RegisteredNutritionScreen } from './RegisteredNutritionScreen';
 import { hasRegisteredNutrition, readRegisteredNutrition, registeredBasisLabel, registeredDateLabel, registrationKind } from '../lib/registeredNutrition';
 
+type ProductAction = 'exclude' | 'restore' | 'delete';
+type ProductMenu = { product: FmsFood; left: number; top: number };
+const menuWidth = 220;
+
+function ProductMenuButton({ product, disabled, expanded, onOpen }: {
+  product: FmsFood;
+  disabled: boolean;
+  expanded: boolean;
+  onOpen: (product: FmsFood, x: number, y: number, width: number, height: number) => void;
+}) {
+  const button = useRef<View>(null);
+  return <Pressable ref={button} testID={`fms-product-menu-${product.id}`} accessibilityRole="button"
+    accessibilityLabel={`${product.name} 더보기`} accessibilityHint="영양정보 관리 메뉴 열기" accessibilityState={{ expanded, disabled }}
+    disabled={disabled} onPress={() => button.current?.measureInWindow((x, y, width, height) => onOpen(product, x, y, width, height))}
+    style={[styles.moreButton, expanded && styles.moreButtonOpen]}>
+    <Text style={styles.name}>···</Text>
+  </Pressable>;
+}
+
 export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
   const client = useFmsCloud();
+  const { width, height } = useWindowDimensions();
+  const [menu, setMenu] = useState<ProductMenu>();
+  const [confirmation, setConfirmation] = useState<{ action: 'exclude' | 'delete'; product: FmsFood }>();
   const [products, setProducts] = useState<FmsFood[]>([]);
   const [food, setFood] = useState<FmsFood>();
   const [section, setSection] = useState<'register' | 'browse'>('register');
@@ -19,10 +41,10 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   const [listMode, setListMode] = useState<'individual' | 'mixed'>('individual');
   const [savingId, setSavingId] = useState<string>(), [policyError, setPolicyError] = useState('');
-  const savingPolicy = useRef(false), confirmingPolicy = useRef(false), active = useRef(true);
+  const savingAction = useRef(false), active = useRef(true);
   const sequence = useRef(0);
   const load = useCallback(async () => {
-    if (savingPolicy.current) return;
+    if (savingAction.current) return;
     const current = ++sequence.current; setBusy(true); setError(''); setPolicyError('');
     try { const values = await client.loadProducts(); if (current === sequence.current) setProducts(values); }
     catch (error) { if (current === sequence.current) setError(error instanceof Error ? error.message : '물품을 불러오지 못했습니다.'); }
@@ -39,7 +61,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
     return () => subscription.remove();
   }, [choosing, food, viewing, onBack]);
   function choose(product: FmsFood) {
-    if (savingPolicy.current || product.nutritionRegistrationMode === 'mixed') return;
+    if (savingAction.current || product.nutritionRegistrationMode === 'mixed') return;
     setFood(product); setChoosing(false); setQuery('');
   }
   function finishRegistration(revision: number) {
@@ -50,38 +72,60 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
     setChoosing(true);
     void load();
   }
-  async function saveMode(product: FmsFood, mode: 'individual' | 'mixed') {
-    if (savingPolicy.current || !active.current) return;
-    savingPolicy.current = true;
+  async function applyAction(product: FmsFood, action: ProductAction) {
+    if (savingAction.current || !active.current || busy) return;
+    savingAction.current = true;
     const current = ++sequence.current;
-    setBusy(false); setSavingId(product.id); setPolicyError('');
+    setSavingId(product.id); setPolicyError('');
     try {
-      const revision = await client.setNutritionRegistrationMode(product, mode);
+      const mode = action === 'exclude' ? 'mixed' : 'individual';
+      const revision = action === 'delete'
+        ? await client.deleteNutrition(product, product.nutritionRevision ?? 0)
+        : await client.setNutritionRegistrationMode(product, mode);
       if (current !== sequence.current) return;
-      setProducts(values => values.map(value => value.id === product.id && value.workspaceUserId === product.workspaceUserId
-        ? { ...value, nutritionRegistrationMode: mode, nutritionPolicyRevision: revision } : value));
-      if (food?.id === product.id && mode === 'mixed') { setFood(undefined); setChoosing(true); }
-      else if (food?.id === product.id) setFood(value => value ? { ...value, nutritionRegistrationMode: mode, nutritionPolicyRevision: revision } : value);
+      const update = (value: FmsFood): FmsFood => action === 'delete'
+        ? { ...value, nutrition: undefined, nutritionRevision: revision }
+        : { ...value, nutritionRegistrationMode: mode, nutritionPolicyRevision: revision };
+      const matches = (value: FmsFood) => value.id === product.id && value.workspaceUserId === product.workspaceUserId;
+      setProducts(values => values.map(value => matches(value) ? update(value) : value));
+      if (food && matches(food)) {
+        if (action === 'exclude') { setFood(undefined); setChoosing(true); }
+        else setFood(update(food));
+      }
     } catch (cause) {
-      if (current === sequence.current) setPolicyError(cause instanceof Error ? cause.message : '등록 대상 설정을 저장하지 못했습니다. 다시 시도해 주세요.');
+      if (current === sequence.current) setPolicyError(cause instanceof Error ? cause.message
+        : action === 'delete' ? '영양정보를 삭제하지 못했습니다. 다시 시도해 주세요.' : '등록 대상 설정을 저장하지 못했습니다. 다시 시도해 주세요.');
     } finally {
-      savingPolicy.current = false;
+      savingAction.current = false;
       if (current === sequence.current) setSavingId(undefined);
     }
   }
-  function changeMode(product: FmsFood) {
-    if (savingPolicy.current || confirmingPolicy.current || busy) return;
-    if (product.nutritionRegistrationMode === 'mixed') { void saveMode(product, 'individual'); return; }
-    confirmingPolicy.current = true;
-    Alert.alert('영양정보 등록에서 제외할까요?',
-      '빵·떡처럼 여러 종류가 섞이는 물품에 사용할 수 있습니다. 재고와 배분에는 계속 포함되며, 이미 등록한 영양정보도 보존됩니다. 필요하면 등록 대상으로 되돌릴 수 있습니다.', [
-        { text: '취소', style: 'cancel', onPress: () => { confirmingPolicy.current = false; } },
-        { text: '제외', onPress: () => { confirmingPolicy.current = false; void saveMode(product, 'mixed'); } },
-      ], { onDismiss: () => { confirmingPolicy.current = false; } });
+  function openMenu(product: FmsFood, x: number, y: number, buttonWidth: number, buttonHeight: number) {
+    if (busy || savingAction.current) return;
+    const popupHeight = hasRegisteredNutrition(product) ? 99 : 50;
+    const below = y + buttonHeight;
+    setMenu({ product, left: Math.max(8, Math.min(x + buttonWidth - menuWidth, width - menuWidth - 8)),
+      top: below + popupHeight <= height - 16 ? below : Math.max(8, y - popupHeight) });
+  }
+  function requestConfirmation(product: FmsFood, action: 'exclude' | 'delete') {
+    setMenu(undefined);
+    setConfirmation({ action, product });
+  }
+  function confirmAction() {
+    if (!confirmation) return;
+    setConfirmation(undefined);
+    void applyAction(confirmation.product, confirmation.action);
+  }
+  function dismissActions() {
+    setMenu(undefined);
+    setConfirmation(undefined);
   }
   const key = query.trim().toLocaleLowerCase();
   const inMode = products.filter(p => section === 'browse' ? hasRegisteredNutrition(p) : (p.nutritionRegistrationMode === 'mixed' ? 'mixed' : 'individual') === listMode);
   const filtered = inMode.filter(p => [p.name, p.barcode, p.brand].some(v => v?.toLocaleLowerCase().includes(key)));
+  if (section === 'register' && listMode === 'individual') {
+    filtered.sort((left, right) => Number(hasRegisteredNutrition(left)) - Number(hasRegisteredNutrition(right)));
+  }
   const viewed = products.find(product => `${product.workspaceUserId}:${product.id}` === viewing);
   useEffect(() => { if (viewing && !busy && !error && !viewed) setViewing(undefined); }, [viewing, viewed, busy, error]);
   const selector = <SafeAreaView testID="section-screen" style={styles.screen}>
@@ -117,21 +161,66 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
               <Text style={styles.note}>{registrationKind(saved)} · {registeredDateLabel(saved.savedAt)}</Text>
             </> : <Text style={styles.note}>영양정보 확인 필요</Text>; })()}
           </Pressable> : <View style={styles.product}>
-            {listMode === 'mixed' ? <View testID={`fms-product-excluded-${item.id}`} style={styles.productInfo}>
-              <Text style={styles.name}>{item.name}</Text>
-              <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
-              <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
-              <Text style={styles.note}>영양정보 등록 제외</Text>
-            </View> : <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택`} disabled={!!savingId} onPress={() => choose(item)} style={styles.productInfo}>
-              <Text style={styles.name}>{item.name}</Text>
-              <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
-              <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
-            </Pressable>}
-            <Pressable testID={`fms-product-mode-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} ${listMode === 'mixed' ? '등록 대상으로 변경' : '영양정보 등록 제외'}`} disabled={!!savingId} onPress={() => changeMode(item)} style={styles.modeButton}>
-              <Text style={styles.modeLink}>{savingId === item.id ? '저장 중…' : listMode === 'mixed' ? '등록 대상으로 변경' : '영양정보 등록 제외'}</Text>
-            </Pressable>
+            {listMode === 'mixed' ? <>
+              <View testID={`fms-product-excluded-${item.id}`} style={styles.productInfo}>
+                <Text style={styles.name}>{item.name}</Text>
+                <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
+                <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
+                <Text style={styles.note}>영양정보 등록 제외</Text>
+              </View>
+              <Pressable testID={`fms-product-mode-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 등록 대상으로 변경`}
+                disabled={!!savingId} onPress={() => applyAction(item, 'restore')} style={styles.modeButton}>
+                <Text style={styles.modeLink}>{savingId === item.id ? '저장 중…' : '등록 대상으로 변경'}</Text>
+              </Pressable>
+            </> : <View style={styles.productRow}>
+              <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택`}
+                disabled={!!savingId} onPress={() => choose(item)} style={[styles.productInfo, styles.productDetails]}>
+                <Text style={styles.name}>{item.name}</Text>
+                <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
+                <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
+              </Pressable>
+              <View style={styles.productActions}>
+                <ProductMenuButton product={item} disabled={!!savingId} expanded={menu?.product.id === item.id} onOpen={openMenu} />
+                <Pressable testID={`fms-product-register-${item.id}`} accessibilityRole="button"
+                  accessibilityLabel={`${item.name} ${hasRegisteredNutrition(item) ? '재등록' : '등록'}`}
+                  disabled={!!savingId} onPress={() => choose(item)} style={styles.registerButton}>
+                  <Text style={styles.link}>{savingId === item.id ? '저장 중…' : hasRegisteredNutrition(item) ? '재등록' : '등록'}</Text>
+                </Pressable>
+              </View>
+            </View>}
           </View>} />}
     </View>
+    <Modal transparent visible={!!(menu || confirmation)} animationType="none" onRequestClose={dismissActions}>
+      <View style={confirmation ? styles.dialogBackdrop : styles.menuOverlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={dismissActions} accessible={false} />
+        {menu && <View style={[styles.menu, { left: menu.left, top: menu.top }]} accessibilityViewIsModal>
+          <Pressable testID={`fms-product-mode-${menu.product.id}`} accessibilityRole="button" style={styles.menuItem}
+            onPress={() => requestConfirmation(menu.product, 'exclude')}>
+            <Text style={styles.body}>영양정보 등록 제외</Text>
+          </Pressable>
+          {hasRegisteredNutrition(menu.product) && <Pressable testID={`fms-product-delete-${menu.product.id}`} accessibilityRole="button"
+            style={[styles.menuItem, styles.menuDivider]} onPress={() => requestConfirmation(menu.product, 'delete')}>
+            <Text style={[styles.link, styles.danger]}>영양정보 삭제</Text>
+          </Pressable>}
+        </View>}
+        {confirmation && <View style={styles.dialog} accessibilityViewIsModal>
+          <Text accessibilityRole="header" style={styles.dialogTitle}>{confirmation.action === 'delete' ? '영양정보 삭제' : '영양정보 등록 제외'}</Text>
+          <Text style={styles.dialogBody}>{confirmation.action === 'delete'
+            ? `${confirmation.product.name}의 영양정보를 삭제할까요?
+물품과 재고는 유지됩니다.`
+            : `${confirmation.product.name}을(를) 영양정보 등록에서 제외할까요?
+재고와 배분에는 계속 포함되며, 저장된 영양정보는 보존됩니다.`}</Text>
+          <View style={styles.dialogActions}>
+            <Pressable testID="fms-product-action-cancel" accessibilityRole="button" style={styles.dialogButton} onPress={dismissActions}>
+              <Text style={styles.link}>취소</Text>
+            </Pressable>
+            <Pressable testID="fms-product-action-confirm" accessibilityRole="button" style={[styles.dialogButton, styles.dialogDivider]} onPress={confirmAction}>
+              <Text style={[styles.link, confirmation.action === 'delete' && styles.danger]}>{confirmation.action === 'delete' ? '삭제' : '제외'}</Text>
+            </Pressable>
+          </View>
+        </View>}
+      </View>
+    </Modal>
   </SafeAreaView>;
   if (section === 'browse' && viewed) return <RegisteredNutritionScreen key={`${viewed.workspaceUserId}:${viewed.id}:${viewed.nutritionRevision}`} food={viewed} onBack={() => setViewing(undefined)} onSaved={() => { setViewing(undefined); void load(); }} />;
   if (!food) return selector;
@@ -154,6 +243,27 @@ const styles = StyleSheet.create({
   list: { gap: 12, paddingBottom: 32 },
   product: { padding: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, borderRadius: radius.card, gap: 6 },
   productInfo: { gap: 6 },
+  productRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  productDetails: { flex: 1 },
+  productActions: { alignItems: 'flex-end' },
+  moreButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
+  moreButtonOpen: { backgroundColor: colors.avatarBackground },
+  registerButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  menuOverlay: { flex: 1 },
+  menu: {
+    position: 'absolute', width: menuWidth, backgroundColor: colors.background, borderColor: colors.cardBorder,
+    borderWidth: 1, borderRadius: radius.card, boxShadow: '0 3px 10px #53617C26', elevation: 4,
+  },
+  menuItem: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
+  menuDivider: { borderTopWidth: 1, borderColor: colors.divider },
+  danger: { color: colors.danger },
+  dialogBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, backgroundColor: '#15181D55' },
+  dialog: { width: '100%', maxWidth: 380, borderRadius: radius.dialog, backgroundColor: colors.background },
+  dialogTitle: { paddingTop: 24, marginHorizontal: 20, textAlign: 'center', color: colors.text, fontSize: 18, fontWeight: '700' },
+  dialogBody: { marginVertical: 16, marginHorizontal: 20, textAlign: 'center', color: colors.body, fontSize: 15, lineHeight: 23 },
+  dialogActions: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.divider },
+  dialogButton: { flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  dialogDivider: { borderLeftWidth: 1, borderColor: colors.divider },
   modeButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingTop: 4 },
   modeLink: { color: colors.accentText, fontSize: 14, fontWeight: '600', textDecorationLine: 'underline' },
   note: { color: colors.body, fontSize: 14, lineHeight: 22 },
