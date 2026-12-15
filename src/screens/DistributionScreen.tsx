@@ -3,14 +3,9 @@ import { ActivityIndicator, BackHandler, FlatList, Pressable, StyleSheet, Text, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
-import type { DistributionPlan } from '../lib/distributionPlan';
+import { planDay, type DistributionPlan } from '../lib/distributionPlan';
 import { colors, radius } from '../theme';
 import { DistributionPlanScreen } from './DistributionPlanScreen';
-
-export function planTitle(date: string, thisYear = new Date().getFullYear()): string {
-  const [year, month, day] = date.split('-').map(Number);
-  return `${year === thisYear ? '' : `${year}년 `}${month}월 ${day}일 배분`;
-}
 
 export function DistributionScreen({ onBack }: { onBack: () => void }) {
   const client = useFmsCloud();
@@ -54,7 +49,7 @@ export function DistributionScreen({ onBack }: { onBack: () => void }) {
           ListEmptyComponent={<Text testID="plan-list-empty" style={[styles.body, styles.empty]}>저장한 배분안이 없습니다.</Text>}
           renderItem={({ item }) => <Pressable testID={`plan-${item.id}`} accessibilityRole="button" onPress={() => setEditing(item)} style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
             <View style={styles.cardText}>
-              <Text style={styles.name}>{planTitle(item.date)}</Text>
+              <Text style={styles.name}>{planDay(item.date)} 배분</Text>
               <Text style={styles.body}>{item.items.length}개 물품</Text>
               <Text numberOfLines={2} style={styles.body}>{item.items.map(row => row.name).join(', ')}</Text>
             </View>

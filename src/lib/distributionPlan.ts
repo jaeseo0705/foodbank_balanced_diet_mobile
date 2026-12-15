@@ -14,6 +14,11 @@ export function validDistributionDate(value: string): boolean {
 const quantityText = /^\d{1,12}(?:\.\d{1,6})?$/;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+export const localToday = () => { const now = new Date(); return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; };
+export function planDay(date: string, thisYear = new Date().getFullYear()): string {
+  const [year, month, day] = date.split('-').map(Number);
+  return `${year === thisYear ? '' : `${year}년 `}${month}월 ${day}일`;
+}
 export const validPlanQuantity = (value: string) => quantityText.test(value.trim()) && Number(value) > 0;
 // Only names a new row, so retrying a lost reply cannot create a second plan.
 export function newPlanId(random: () => number = Math.random): string {

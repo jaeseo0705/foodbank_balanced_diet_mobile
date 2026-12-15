@@ -2,7 +2,7 @@ import { buildInventory, inventoryCollections, type InventoryItem } from './fmsI
 import type { FmsFood } from './nutritionValidation';
 import { readPublicFoods, type PublicFood } from './publicFood';
 import type { NutritionRegistration } from './nutritionNormalization';
-import { readMealContexts, validateMealRequest, type MealContext, type MealRequestDetails } from './mealRequest';
+import { readReceivedItems, trimReceived, validateReceived, type ReceivedItem, type ReceivedItemsReply } from './receivedItems';
 import { buildDistributionStock, distributionCollections } from './distributionStock';
 import type { DistributionStock } from './distribution.types';
 import { readPlans, validatePlan, type DistributionPlan, type PlanItem } from './distributionPlan';
@@ -29,15 +29,18 @@ export function createFmsClient(onExpired: () => void) {
       if (!response.ok) {
         if (options.token && response.status === 401) { if (generation === requestGeneration) expire(); throw Error('로그인이 만료됐습니다. 다시 로그인해 주세요.'); }
         if (path.startsWith('/auth/')) throw Error('FMS 계정의 이메일과 비밀번호를 확인해 주세요.');
-        if (['/fms_set_product_nutrition_mode', '/fms_meal_contexts', '/fms_save_meal_request'].some(name => path.endsWith(name))) {
-          if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('혼합 물품 설정과 식단 준비 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
+        if (path.endsWith('/fms_set_product_nutrition_mode')) {
+          if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('혼합 물품 설정 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
           if (data?.message === 'FMS_NUTRITION_POLICY_REVISION_CONFLICT') throw Error('다른 화면에서 등록 대상 설정이 변경됐습니다. 물품을 새로고침한 뒤 확인해 주세요.');
           if (data?.message === 'FMS_PRODUCT_NOT_FOUND') throw Error('설정할 물품을 찾지 못했습니다. 물품을 새로고침해 주세요.');
-          if (data?.message === 'FMS_MEAL_REVISION_CONFLICT') throw Error('다른 화면에서 식단 물품이 변경됐거나 이전 저장이 완료됐을 수 있습니다. 배분 내역을 다시 불러와 확인해 주세요.');
-          if (data?.message === 'FMS_MEAL_CONTEXT_CONFLICT') throw Error('배분 내역 또는 물품 설정이 변경됐습니다. 배분 내역을 다시 불러와 확인해 주세요.');
-          if (['FMS_PROVISION_NOT_AVAILABLE', 'FMS_MEAL_LINE_NOT_AVAILABLE'].includes(data?.message)) throw Error('제공 내역 또는 물품 설정이 변경됐습니다. 배분 내역을 다시 불러와 주세요.');
-          if (data?.message === 'FMS_MEAL_QUANTITY_EXCEEDED') throw Error('실제 배분 수량을 초과할 수 없습니다. 수량을 확인해 주세요.');
-          throw Error('혼합 물품 설정 또는 식단 물품 정보를 처리하지 못했습니다. 다시 불러온 뒤 확인해 주세요.');
+          throw Error('혼합 물품 설정을 처리하지 못했습니다. 다시 불러온 뒤 확인해 주세요.');
+        }
+        if (path.endsWith('_received_items')) {
+          if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('받은 물품 확인 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
+          if (data?.message === 'FMS_RECEIVED_REVISION_CONFLICT') throw Error('다른 화면에서 받은 물품이 변경됐거나 이전 저장이 완료됐을 수 있습니다. 이용자를 다시 선택해 확인해 주세요.');
+          if (data?.message === 'FMS_PLAN_NOT_FOUND') throw Error('배분안이 삭제됐습니다. 배분안을 다시 선택해 주세요.');
+          if (data?.message === 'FMS_RECIPIENT_NOT_FOUND') throw Error('FMS에서 지원 중인 이용자인지 확인해 주세요.');
+          throw Error(`받은 물품을 ${path.includes('_save_') ? '저장하지' : path.includes('_delete_') ? '삭제하지' : '불러오지'} 못했습니다. 다시 시도해 주세요.`);
         }
         if (path.endsWith('_distribution_plans') || path.endsWith('_distribution_plan')) {
           if (data?.code === 'PGRST202' || (response.status === 404 && !data?.message?.startsWith('FMS_'))) throw Error('배분안 저장 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
@@ -167,24 +170,26 @@ export function createFmsClient(onExpired: () => void) {
     if (!reply || !Number.isSafeInteger(reply.nutrition_policy_revision) || reply.nutrition_policy_revision !== expectedRevision + 1) throw Error('설정 결과를 확인하지 못했습니다. 물품을 새로고침해 주세요.');
     return reply.nutrition_policy_revision;
   }
-  async function loadMealContexts(): Promise<MealContext[]> {
-    const jwt = await token(), current = generation, userId = session!.user.id;
-    const rows = await request('/rest/v1/rpc/fms_meal_contexts', { token: jwt, body: {} });
-    if (generation !== current) throw Error('다시 로그인해 주세요.');
-    return readMealContexts(rows).map(row => ({ ...row, workspaceUserId: userId }));
-  }
-  async function saveMealRequest(context: MealContext, details: MealRequestDetails, expectedRevision: number): Promise<{ revision: number; updatedAt: string }> {
-    validateMealRequest(context, details);
-    const snapshot = JSON.parse(JSON.stringify(details));
+  // Returns only names of supported recipients and what was confirmed for this plan.
+  async function loadReceivedItems(planId: string): Promise<ReceivedItemsReply> {
     const jwt = await token(), current = generation;
-    if (context.workspaceUserId !== session!.user.id) throw Error('현재 계정의 배분 내역을 다시 불러와 주세요.');
-    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0 || expectedRevision >= Number.MAX_SAFE_INTEGER) throw Error('배분 내역을 다시 불러와 주세요.');
-    const reply = await request('/rest/v1/rpc/fms_save_meal_request', { token: jwt, body: {
-      p_provision_id: context.provisionId, p_expected_revision: expectedRevision, p_context_token: context.contextToken, p_details: snapshot,
-    } });
+    const reply = await request('/rest/v1/rpc/fms_received_items', { token: jwt, body: { p_plan_id: planId } });
     if (generation !== current) throw Error('다시 로그인해 주세요.');
-    if (!reply || !Number.isSafeInteger(reply.revision) || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 배분 내역을 다시 불러와 주세요.');
+    return readReceivedItems(reply);
+  }
+  async function saveReceivedItems(planId: string, recipientId: string, expectedRevision: number, items: ReceivedItem[]): Promise<{ revision: number; updatedAt: string }> {
+    validateReceived(items);
+    const snapshot = trimReceived(items), jwt = await token(), current = generation;
+    const reply = await request('/rest/v1/rpc/fms_save_received_items', { token: jwt, body: { p_plan_id: planId, p_recipient_id: recipientId, p_expected_revision: expectedRevision, p_items: snapshot } });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (!reply || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 이용자를 다시 선택해 확인해 주세요.');
     return { revision: reply.revision, updatedAt: reply.updated_at };
+  }
+  async function deleteReceivedItems(planId: string, recipientId: string, expectedRevision: number): Promise<void> {
+    const jwt = await token(), current = generation;
+    const reply = await request('/rest/v1/rpc/fms_delete_received_items', { token: jwt, body: { p_plan_id: planId, p_recipient_id: recipientId, p_expected_revision: expectedRevision } });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (reply?.deleted !== true) throw Error('삭제 결과를 확인하지 못했습니다. 이용자를 다시 선택해 확인해 주세요.');
   }
   async function loadDistributionPlans(): Promise<DistributionPlan[]> {
     const jwt = await token(), current = generation;
@@ -210,7 +215,7 @@ export function createFmsClient(onExpired: () => void) {
     if (generation !== current) throw Error('다시 로그인해 주세요.');
     if (reply?.deleted !== id) throw Error('삭제 결과를 확인하지 못했습니다. 배분안 목록을 새로고침해 확인해 주세요.');
   }
-  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadMealContexts, saveMealRequest, loadDistributionPlans, saveDistributionPlan, deleteDistributionPlan, clear };
+  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadReceivedItems, saveReceivedItems, deleteReceivedItems, loadDistributionPlans, saveDistributionPlan, deleteDistributionPlan, clear };
 }
 
 

@@ -1,60 +1,54 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { validateMealRequest, summarizeMixedLine, estimateMixedPortion, readMealContexts } = await import('../src/lib/mealRequest.ts');
+const { itemsFromPlan, leftOut, needsActual, unnamedQuantity, validateReceived, trimReceived, actualSummary, referenceWeight, estimateActual, readReceivedItems } = await import('../src/lib/receivedItems.ts');
 const { createFmsClient } = await import('../src/lib/fmsCloud.ts');
 const reference = { source_key: 'mfds_processed', record_key: 'bread1', name: '유사 빵', category: '빵류', manufacturer: '', basis: '100g', title: '가공식품 DB', publisher: '식품의약품안전처', version: '2026-10-29',
   headers: { rows: { '1': { A: '에너지(kcal)', B: '단백질(g)', C: '나트륨(mg)', D: '당류(g)' } } }, raw_values: { A: '300', B: '0', C: '', D: 'Tr' } };
-const line = { lineKey: '0', productId: 'bread', name: '빵', unit: '개', quantity: '3', mixed: true };
-const context = { provisionId: 'provision1', date: '2026-12-02', recipientName: '이용자', contextToken: 'token1', items: [line], request: null };
-const part = (values = {}) => ({ id: 'part1', lineKey: '0', quantity: '1', name: '', kind: 'unknown', weightG: '', reference: null, ...values });
-const details = (...portions) => ({ schemaVersion: 1, portions });
+const planId = '00000000-0000-4000-8000-000000000001';
+const plan = { id: planId, revision: 1, date: '2026-12-18', updatedAt: '', items: [['bread', '빵', '개', '3'], ['tofu', '두부', '모', '1']].map(([productId, name, unit, quantity]) => ({ productId, name, unit, quantity, expiryDate: '', deadlineType: '' })) };
+const part = (values = {}) => ({ id: 'part1', name: '단팥빵', quantity: '1', weightG: '', reference: null, ...values });
+const bread = (quantity, ...actual) => ({ productId: 'bread', name: '빵', unit: '개', quantity, actual });
 const session = { access_token: 'jwt', refresh_token: 'refresh', expires_in: 3600, user: { id: 'u1' } };
 const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
 
-test('empty, partial, and unnamed mixed portions are valid without forcing all bread types', () => {
-  for (const value of [details(), details(part()), details(part({ quantity: '3' }))]) assert.doesNotThrow(() => validateMealRequest(context, value));
-  assert.deepEqual(summarizeMixedLine(line, [part()]), { identified: '1', unidentified: '2' });
-  assert.equal(estimateMixedPortion(part()).status, 'unknown');
+test('a plan fills the first draft and what staff take out can be put back', () => {
+  const items = itemsFromPlan(plan);
+  assert.deepEqual(items[0], bread('3')); assert.deepEqual(leftOut(plan, items), []);
+  assert.deepEqual(leftOut(plan, [items[1], { ...bread('1'), productId: 'other' }]).map(item => item.name), ['빵']);
 });
-test('all portions of one allocation line share an upper bound, with exact decimal arithmetic', () => {
-  const decimalContext = { ...context, items: [{ ...line, quantity: '0.3' }] };
-  assert.doesNotThrow(() => validateMealRequest(decimalContext, details(part({ quantity: '0.1' }), part({ id: 'part2', quantity: '0.2' }))));
-  assert.deepEqual(summarizeMixedLine(decimalContext.items[0], [part({ quantity: '0.1' }), part({ quantity: '0.2' })]), { identified: '0.3', unidentified: '0' });
-  assert.throws(() => validateMealRequest(context, details(part({ quantity: '2' }), part({ id: 'part2', quantity: '2' }))), /초과/);
+test('only mixed products and products without nutrition ask what was actually received', () => {
+  assert.equal(needsActual({ mixed: true, nutrition: {} }), true); assert.equal(needsActual({ mixed: false }), true);
+  assert.equal(needsActual({ mixed: false, nutrition: {} }), false); assert.equal(needsActual(undefined), false);
 });
-test('a mixed detail cannot be attached to another product line or an ordinary product', () => {
-  assert.throws(() => validateMealRequest(context, details(part({ lineKey: '99' }))), /혼합 물품/);
-  assert.throws(() => validateMealRequest({ ...context, items: [{ ...line, mixed: false }] }, details(part())), /혼합 물품/);
-  assert.throws(() => validateMealRequest(context, details(part(), part())), /형식/);
+test('naming is optional and partial, and named quantities share the received quantity exactly', () => {
+  for (const item of [bread('3'), bread('3', part()), bread('3', part({ quantity: '2' }), part({ id: 'b', name: '크림빵' })), bread('0.3', part({ quantity: '0.1' }), part({ id: 'b', quantity: '0.2' }))]) assert.doesNotThrow(() => validateReceived([item]));
+  assert.equal(unnamedQuantity('3', [part()]), '2'); assert.equal(unnamedQuantity('0.3', [part({ quantity: '0.1' }), part({ quantity: '0.2' })]), '0'); assert.equal(unnamedQuantity('1', [part({ quantity: '2' })]), undefined);
+  assert.equal(actualSummary(bread('3', part({ quantity: '2' }), part({ id: 'b', name: '크림빵' }))), '단팥빵 2개, 크림빵 1개'); assert.equal(actualSummary(bread('3', part())), '단팥빵 1개, 나머지 2개'); assert.equal(actualSummary(bread('3')), '');
+  assert.throws(() => validateReceived([bread('3', part({ quantity: '2' }), part({ id: 'b', quantity: '2' }))]), /많습니다/);
+  assert.throws(() => validateReceived([bread('3', part({ name: ' ' }))]), /물품명/); assert.throws(() => validateReceived([]), /추가/); assert.throws(() => validateReceived([bread('1'), bread('1')]), /두 번/);
 });
-for (const value of ['0', '-1', 'NaN', '1e2', '1.0000001', '', ' 1', '9999999999999']) test(`quantity ${JSON.stringify(value)} cannot be saved`, () => {
-  assert.throws(() => validateMealRequest(context, details(part({ quantity: value }))));
+for (const value of ['0', '-1', 'NaN', '1e2', '1.0000001', '', '9999999999999']) test(`quantity ${JSON.stringify(value)} cannot be saved`, () => {
+  assert.throws(() => validateReceived([bread(value)])); assert.throws(() => validateReceived([bread('3', part({ quantity: value }))]));
 });
-test('name and coarse type do not manufacture nutrient values; weight and reference are optional', () => {
-  for (const value of [part({ name: '단팥빵', kind: 'filled' }), part({ weightG: '80' }), part({ reference })]) {
-    assert.equal(estimateMixedPortion(value).status, 'unknown');
-  }
+test('a name alone does not manufacture nutrient values; a reference and a weight are both needed', () => {
+  for (const value of [part(), part({ weightG: '80' }), part({ reference })]) assert.equal(estimateActual(value), undefined);
+  assert.equal(estimateActual(part({ weightG: '80', reference: { ...reference, basis: '100mL' } })), undefined);
 });
-test('selected public reference scales by the entire listed portion weight only once and stays estimated', () => {
-  const before = JSON.stringify(reference), estimate = estimateMixedPortion(part({ quantity: '2', weightG: '160', reference }));
-  assert.equal(estimate.status, 'estimated');
-  const rows = estimate.nutrition.required;
-  assert.equal(rows.find(v => v.code === 'A001').value, '480');
-  assert.equal(rows.find(v => v.code === 'A009').value, '0');
-  assert.equal(rows.find(v => v.code === 'A002').value, undefined);
-  assert.equal(rows.find(v => v.code === 'A004').state, 'trace');
-  assert.equal(JSON.stringify(reference), before);
+test('a similar food is scaled by the weight of one unit times the quantity, keeping unknown values unknown', () => {
+  const before = JSON.stringify(reference), rows = estimateActual(part({ quantity: '2', weightG: '80', reference })).required;
+  assert.equal(rows.find(v => v.code === 'A001').value, '480'); assert.equal(rows.find(v => v.code === 'A009').value, '0');
+  assert.equal(rows.find(v => v.code === 'A002').value, undefined); assert.equal(rows.find(v => v.code === 'A004').state, 'trace'); assert.equal(JSON.stringify(reference), before);
 });
-test('volume-based reference never assumes that millilitres equal grams', () => {
-  assert.equal(estimateMixedPortion(part({ weightG: '80', reference: { ...reference, basis: '100mL' } })).status, 'unknown');
+test('the weight of one unit comes from the FMS unit or the public table, and is otherwise left empty', () => {
+  const weighed = { ...reference, headers: { rows: { '1': { ...reference.headers.rows['1'], E: '식품중량' } } }, raw_values: { ...reference.raw_values, E: '95g' } };
+  assert.deepEqual([referenceWeight('kg', reference), referenceWeight('g', reference), referenceWeight('개', weighed), referenceWeight('개', reference)], ['1000', '1', '95', '']);
 });
-test('contexts reject malformed data, duplicate lines, and invalid persisted quantities', () => {
-  assert.deepEqual(readMealContexts([context]), [context]);
-  assert.throws(() => readMealContexts({}));
-  assert.throws(() => readMealContexts([{ ...context, contextToken: '' }]));
-  assert.throws(() => readMealContexts([{ ...context, items: [line, line] }]));
-  assert.throws(() => readMealContexts([{ ...context, request: { revision: 1, details: details(part({ quantity: '4' })), updatedAt: 'today' } }]));
+test('replies with malformed people, records or quantities are rejected', () => {
+  const good = { recipients: [{ id: 'p', name: '가', note: '' }], received: [{ recipientId: 'p', revision: 1, updatedAt: 'now', items: [bread('3', part({ reference }))] }] };
+  assert.deepEqual(readReceivedItems(good), good);
+  for (const bad of [null, [], { recipients: [] }, { ...good, recipients: [...good.recipients, ...good.recipients] }, { ...good, received: [...good.received, ...good.received] }, { ...good, received: [{ ...good.received[0], revision: 0 }] },
+    { ...good, received: [{ ...good.received[0], items: [bread('1', part({ quantity: '2' }))] }] }]) assert.throws(() => readReceivedItems(bad), undefined, JSON.stringify(bad));
 });
 
 test('product exclusion defaults to individual and only an explicit flag excludes, even for bread names', async () => {
@@ -78,42 +72,35 @@ test('exclusion sends only the product policy, with revision protection and no n
     await assert.rejects(client.setNutritionRegistrationMode({ id: 'bread', name: '빵', workspaceUserId: 'u2' }, 'mixed'), /계정/);
   } finally { global.fetch = previous; }
 });
-test('meal save is tied to the current account, actual provision, context token and request revision', async () => {
-  const previous = global.fetch, calls = [];
-  global.fetch = async (url, options) => { calls.push([url, options]); return response(url.includes('/auth/') ? session : url.endsWith('/fms_meal_contexts') ? [context] : { revision: 1, updated_at: 'now' }); };
-  try {
-    const client = createFmsClient(() => {}); await client.signIn('x@y.z', 'pw'); const [loaded] = await client.loadMealContexts();
-    assert.equal(loaded.workspaceUserId, 'u1');
-    assert.deepEqual(await client.saveMealRequest(loaded, details(part()), 0), { revision: 1, updatedAt: 'now' });
-    const [url, options] = calls.at(-1);
-    assert.ok(url.endsWith('/fms_save_meal_request')); assert.equal(options.headers.Authorization, 'Bearer jwt');
-    assert.deepEqual(JSON.parse(options.body), { p_provision_id: context.provisionId, p_expected_revision: 0, p_context_token: 'token1', p_details: details(part()) });
-    await assert.rejects(client.saveMealRequest({ ...loaded, workspaceUserId: 'u2' }, details(), 0), /계정/);
-    assert.equal(calls.some(([url]) => /fms_save_state|fms_save_product_nutrition/.test(url)), false);
-  } finally { global.fetch = previous; }
-});
-for (const [data, status, pattern] of [
-  [{ code: 'PGRST202' }, 404, /SQL/],
-  [{ message: 'FMS_NUTRITION_POLICY_REVISION_CONFLICT' }, 409, /새로고침/],
-  [{ message: 'FMS_MEAL_REVISION_CONFLICT' }, 409, /다시 불러와/],
-  [{ message: 'FMS_MEAL_CONTEXT_CONFLICT' }, 409, /변경/],
-  [{ message: 'FMS_MEAL_QUANTITY_EXCEEDED' }, 400, /초과/],
-]) test(`new RPC error ${data.code ?? data.message} is actionable`, async () => {
-  const previous = global.fetch;
-  global.fetch = async url => url.includes('/auth/') ? response(session) : response(data, status);
+test('received items use their own RPCs with the plan, person and revision, and never write FMS data', async () => {
+  const previous = global.fetch, calls = []; let next;
+  global.fetch = async (url, options) => { calls.push([url, options]); return response(url.includes('/auth/') ? session : next); };
   try {
     const client = createFmsClient(() => {}); await client.signIn('x@y.z', 'pw');
-    const saving = data.message === 'FMS_NUTRITION_POLICY_REVISION_CONFLICT' ? client.setNutritionRegistrationMode({ id: 'p1', name: '빵', workspaceUserId: 'u1' }, 'mixed')
-      : client.saveMealRequest({ ...context, workspaceUserId: 'u1' }, details(), 0);
-    await assert.rejects(saving, pattern);
+    next = { recipients: [], received: [] }; assert.deepEqual(await client.loadReceivedItems(planId), next); assert.deepEqual(JSON.parse(calls.at(-1)[1].body), { p_plan_id: planId });
+    next = { revision: 1, updated_at: 'now' }; const items = [bread(' 3 ', part({ name: ' 단팥빵 ' }))];
+    assert.deepEqual(await client.saveReceivedItems(planId, 'p', 0, items), { revision: 1, updatedAt: 'now' });
+    assert.ok(calls.at(-1)[0].endsWith('/fms_save_received_items')); assert.equal(calls.at(-1)[1].headers.Authorization, 'Bearer jwt');
+    assert.deepEqual(JSON.parse(calls.at(-1)[1].body), { p_plan_id: planId, p_recipient_id: 'p', p_expected_revision: 0, p_items: trimReceived(items) }); assert.equal(trimReceived(items)[0].actual[0].name, '단팥빵');
+    next = { deleted: true }; await client.deleteReceivedItems(planId, 'p', 1); assert.ok(calls.at(-1)[0].endsWith('/fms_delete_received_items'));
+    const count = calls.length; await assert.rejects(client.saveReceivedItems(planId, 'p', 1, []), /추가/); assert.equal(calls.length, count);
+    assert.equal(calls.some(([url]) => /fms_save_state|fms_save_product_nutrition|fms_save_distribution_plan/.test(url)), false);
   } finally { global.fetch = previous; }
 });
-test('a late meal-context reply cannot populate another account after logout', async () => {
+for (const [data, status, pattern] of [[{ code: 'PGRST202' }, 404, /SQL/], [{ message: 'FMS_NUTRITION_POLICY_REVISION_CONFLICT' }, 409, /새로고침/], [{ message: 'FMS_RECEIVED_REVISION_CONFLICT' }, 409, /다른 화면/],
+  [{ message: 'FMS_PLAN_NOT_FOUND' }, 404, /배분안이 삭제/], [{ message: 'FMS_RECIPIENT_NOT_FOUND' }, 404, /지원 중/], [{ message: 'other' }, 500, /저장하지/]]) test(`RPC error ${data.code ?? data.message} is actionable`, async () => {
+  const previous = global.fetch; global.fetch = async url => url.includes('/auth/') ? response(session) : response(data, status);
+  try {
+    const client = createFmsClient(() => {}); await client.signIn('x@y.z', 'pw');
+    await assert.rejects(data.message === 'FMS_NUTRITION_POLICY_REVISION_CONFLICT' ? client.setNutritionRegistrationMode({ id: 'p1', name: '빵', workspaceUserId: 'u1' }, 'mixed') : client.saveReceivedItems(planId, 'p', 0, [bread('1')]), pattern);
+  } finally { global.fetch = previous; }
+});
+test('a late reply cannot populate another account after logout', async () => {
   const previous = global.fetch; let finish;
   global.fetch = async url => url.includes('/auth/') ? response(session) : new Promise(resolve => { finish = resolve; });
   try {
     const client = createFmsClient(() => {}); await client.signIn('x@y.z', 'pw');
-    const pending = client.loadMealContexts(); await Promise.resolve(); client.clear(); finish(response([context]));
+    const pending = client.loadReceivedItems(planId); await Promise.resolve(); client.clear(); finish(response({ recipients: [], received: [] }));
     await assert.rejects(pending, /로그인/);
   } finally { global.fetch = previous; }
 });

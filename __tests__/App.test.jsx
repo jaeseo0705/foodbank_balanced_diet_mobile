@@ -22,10 +22,9 @@ jest.mock('../src/lib/fmsCloud', () => ({ createFmsClient: jest.fn(() => ({
     { id: 'p2', name: '품절 물품', barcode: '880002', category: '식품', unit: '봉', quantity: 0 },
   ]),
   searchFoods: jest.fn().mockResolvedValue([]), saveNutrition: jest.fn().mockResolvedValue(1),
-  loadMealContexts: jest.fn().mockResolvedValue([]), loadDistributionPlans: jest.fn().mockResolvedValue([]),
+  loadDistributionPlans: jest.fn().mockResolvedValue([]),
   loadDistributionInventory: jest.fn().mockResolvedValue({ revision: 1, products: [], lots: [], warnings: [] }),
   setNutritionRegistrationMode: jest.fn().mockResolvedValue(1),
-  saveMealRequest: jest.fn().mockResolvedValue({ revision: 1, updatedAt: '2026-12-02T12:00:00Z' }),
   loadProducts: jest.fn().mockResolvedValue([
     { id: 'p1', name: '시험 물품', barcode: '880001', workspaceUserId: 'u1', unit: '개', nutritionRevision: 0 },
     { id: 'p2', name: '다른 물품', barcode: '880002', workspaceUserId: 'u1' },
@@ -132,9 +131,8 @@ test.each([
   expect(byId('section-screen')).toBeDefined();
   expect(byId('task-selection-screen')).toBeUndefined();
   if (id === 'nutrition-calculation') {
-    expect(byId('meal-request-list')).toBeDefined();
-    expect(byId('meal-request-error')).toBeUndefined();
-    expect(byId('meal-context-empty')).toBeDefined();
+    expect(byId('meal-screen')).toBeDefined();
+    expect(byId('meal-no-plan')).toBeDefined();
   }
   if (id === 'distribution') {
     expect(byId('distribution-screen')).toBeDefined();
