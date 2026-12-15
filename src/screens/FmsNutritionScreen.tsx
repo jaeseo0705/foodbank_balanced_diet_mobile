@@ -38,6 +38,14 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
     if (savingPolicy.current || product.nutritionRegistrationMode === 'mixed') return;
     setFood(product); setChoosing(false); setQuery('');
   }
+  function finishRegistration(revision: number) {
+    if (!food) return;
+    setProducts(current => current.map(product => product.id === food.id && product.workspaceUserId === food.workspaceUserId
+      ? { ...product, nutritionRevision: revision } : product));
+    setFood(undefined);
+    setChoosing(true);
+    void load();
+  }
   async function saveMode(product: FmsFood, mode: 'individual' | 'mixed') {
     if (savingPolicy.current || !active.current) return;
     savingPolicy.current = true;
@@ -108,7 +116,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
   </SafeAreaView>;
   if (!food) return selector;
   return <View style={styles.screen}>
-    <NutritionRegistrationScreen onNutritionSaved={revision => { const id = food.id; setFood(current => current?.id === id ? { ...current, nutritionRevision: revision } : current); setProducts(current => current.map(p => p.id === id ? { ...p, nutritionRevision: revision } : p)); }} key={`${food.workspaceUserId}:${food.id}`} food={food} onChangeFood={() => { setChoosing(true); void load(); }} onBack={() => { setFood(undefined); setChoosing(true); void load(); }} />
+    <NutritionRegistrationScreen onNutritionSaved={finishRegistration} key={`${food.workspaceUserId}:${food.id}`} food={food} onChangeFood={() => { setChoosing(true); void load(); }} onBack={() => { setFood(undefined); setChoosing(true); void load(); }} />
     <Modal visible={choosing} animationType="slide" onRequestClose={closePicker}>
       <SafeAreaProvider style={styles.screen}>{selector}</SafeAreaProvider>
     </Modal>

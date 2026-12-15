@@ -199,15 +199,20 @@ test('manual entry opens without a photo and starts every nutrient empty', async
   expect(byId('nutrition-register-notice')).toBeDefined();
   expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
+  expect(byId('fms-product-picker')).toBeDefined();
+  expect(byId('manual-nutrition-screen')).toBeUndefined();
+  await act(async () => { byId('fms-product-p1').props.onPress(); });
+  await act(async () => { byId('registration-manual').props.onPress(); });
   await act(async () => {
+    byId('manual-package-quantity').props.onChangeText('80');
     for (let i = 1; i <= 9; i++) byId('nutrition-value-A00' + i).props.onChangeText('0');
   });
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
 
-  await act(async () => { byId('back-button').props.onPress(); });
-  expect(byId('nutrition-registration-screen')).toBeDefined();
+  expect(byId('fms-product-picker')).toBeDefined();
+  await act(async () => { byId('fms-product-p1').props.onPress(); });
   await act(async () => { byId('registration-manual').props.onPress(); });
   expect(byId('fms-food-summary')).toBeDefined();
   expect(byId('nutrition-value-A001').props.value).toBe('');
@@ -384,10 +389,15 @@ test('structured nutrition allows edits, keeps missing values empty, and clears 
   await act(async () => { byId('nutrition-basis-apply').props.onPress(); });
   expect(byId('nutrition-basis-summary').props.children).toEqual(['영양정보 기준: ', '100 g당']);
   expect(byId('nutrition-value-A002').props.value).toBe('550');
+  const client = createFmsClient.mock.results.at(-1).value;
+  client.saveNutrition.mockRejectedValueOnce(new Error('저장 연결 실패'));
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   expect(byId('nutrition-register-notice')).toBeDefined();
+  expect(byId('nutrition-registration-message').props.children).toBe('저장 연결 실패');
   expect(renderer.root.findAllByProps({ visible: true }).length).toBeGreaterThan(0);
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
+  expect(byId('nutrition-review')).toBeDefined();
+  expect(client.loadProducts).toHaveBeenCalledTimes(1);
 
   await act(async () => { byId('nutrition-value-A002').props.onChangeText('560'); });
   expect(byId('nutrition-value-A002').props.value).toBe('560');
@@ -580,6 +590,9 @@ test('100g public reference is saved as 300g whole-product values, with the sour
   await act(async () => { byId('manual-package-quantity').props.onChangeText('300'); });
   const original = Number(source.raw_values.R);
   expect(byId('nutrition-value-A001').props.value).toBe(String(original * 3));
+  client.loadProducts.mockResolvedValueOnce([
+    { id: 'p1', name: '시험 물품', barcode: '880001', workspaceUserId: 'u1', unit: '개', nutritionRevision: 1 },
+  ]);
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   const [, saved] = client.saveNutrition.mock.calls.at(-1);
   expect(saved.package).toEqual({ quantity: '300', unit: 'g' });
@@ -587,6 +600,15 @@ test('100g public reference is saved as 300g whole-product values, with the sour
   expect(saved.source.required.find(n => n.code === 'A001').value).toBe(source.raw_values.R);
   expect(saved.provenance.publisher).toBe(source.publisher);
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
+  expect(byId('fms-product-picker')).toBeDefined();
+  expect(byId('food-search-detail')).toBeUndefined();
+  expect(client.loadProducts).toHaveBeenCalledTimes(2);
+  await act(async () => { byId('fms-product-p1').props.onPress(); });
+  client.searchFoods.mockResolvedValueOnce([source]);
+  await act(async () => { byId('registration-search').props.onPress(); });
+  await act(async () => { byId('public-food-query').props.onChangeText('식품'); });
+  await act(async () => { await byId('public-food-search').props.onPress(); });
+  await act(async () => { byId(`public-food-${source.source_key}:${source.record_key}`).props.onPress(); });
   await act(async () => { byId('manual-package-quantity').props.onChangeText('600'); });
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   expect(client.saveNutrition.mock.calls.at(-1)[1].required.find(n => n.code === 'A001').value).toBe(String(original * 6));
@@ -594,13 +616,18 @@ test('100g public reference is saved as 300g whole-product values, with the sour
 });
 
 
-test('photo labels keep their own basis and numbers in a single nutrition card', async () => {
+test.each(['camera', 'photo'])('%s labels keep their basis and return to the picker after successful registration', async method => {
   recognizeNutritionText.mockResolvedValue({ text: '100g당 200kcal', lines: [], languages: ['ko-KR'], nutrition: {
     package: { quantity: '300', unit: 'g' }, basis: { type: 'per_quantity', quantity: '100', unit: 'g', needsReview: false, needsUnitWeight: false },
     required: [{ code: 'A001', name: '열량', value: '200', unit: 'kcal', state: 'exact', needsReview: false, reviewReasons: [], notices: [], alternatives: [] }],
     additional: [], review: { unmatched: [], ambiguous: [], conflicts: [], leftoverText: [], notes: [] },
   } });
-  await selectOcrPhoto();
+  if (method === 'photo') await selectOcrPhoto();
+  else {
+    ImagePicker.launchCameraAsync.mockResolvedValueOnce({ canceled: false, assets: [sampleAsset] });
+    await openRegistration();
+    await act(async () => { byId('registration-camera').props.onPress(); });
+  }
   await act(async () => { await byId('read-nutrition-text').props.onPress(); });
   expect(byId('nutrition-normalized-preview')).toBeUndefined();
   expect(byId('nutrition-info-card')).toBeDefined();
@@ -611,5 +638,39 @@ test('photo labels keep their own basis and numbers in a single nutrition card',
   expect(saved.basis.type).toBe('per_quantity');
   expect(saved.basis.quantity).toBe('100');
   expect(saved.required[0].value).toBe('200');
+  expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
+  await act(async () => { byId('nutrition-register-close').props.onPress(); });
+  expect(byId('fms-product-picker')).toBeDefined();
+  expect(byId('nutrition-review')).toBeUndefined();
+  expect(byId('picked-nutrition-image')).toBeUndefined();
+  await act(async () => { byId('fms-product-p1').props.onPress(); });
+  expect(byId('nutrition-registration-screen')).toBeDefined();
+  expect(byId('picked-nutrition-image')).toBeUndefined();
+});
+
+test('manual entry stays open after validation or save errors and exits only after a successful retry', async () => {
+  await login(); await openNutritionTask();
+  const client = createFmsClient.mock.results.at(-1).value;
+  await act(async () => { byId('registration-manual').props.onPress(); });
+  await act(async () => { await byId('register-nutrition').props.onPress(); });
+  expect(client.saveNutrition).not.toHaveBeenCalled();
+  await act(async () => { byId('nutrition-register-close').props.onPress(); });
+  expect(byId('manual-nutrition-screen')).toBeDefined();
+  await act(async () => {
+    byId('manual-package-quantity').props.onChangeText('80');
+    byId('nutrition-value-A001').props.onChangeText('375');
+  });
+  client.saveNutrition.mockRejectedValueOnce(new Error('저장 연결 실패'));
+  await act(async () => { await byId('register-nutrition').props.onPress(); });
+  expect(byId('nutrition-registration-message').props.children).toBe('저장 연결 실패');
+  await act(async () => { byId('nutrition-register-close').props.onPress(); });
+  expect(byId('nutrition-value-A001').props.value).toBe('375');
+  expect(client.loadProducts).toHaveBeenCalledTimes(1);
+  await act(async () => { await byId('register-nutrition').props.onPress(); });
+  expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
+  await act(async () => { byId('nutrition-register-close').props.onPress(); });
+  expect(byId('fms-product-picker')).toBeDefined();
+  expect(byId('manual-nutrition-screen')).toBeUndefined();
+  expect(client.loadProducts).toHaveBeenCalledTimes(2);
 });
 

@@ -83,12 +83,14 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false), mounted = useRef(true);
   const [savedRevision, setSavedRevision] = useState(food?.nutritionRevision ?? 0);
+  const pendingSavedRevision = useRef<number | undefined>(undefined);
   const [basisConfirmed, setBasisConfirmed] = useState(entryMode !== 'photo' || (!result.basis.needsReview && !result.basis.needsUnitWeight && !result.review.notes.some(note => /여러 기준|기준량이 여러 개/.test(note))));
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [operatorDrafts, setOperatorDrafts] = useState<Record<string, NutritionValue['operator']>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.operator])));
   async function register() {
     if (savingRef.current) return;
+    pendingSavedRevision.current = undefined;
     if (!normalized || normalizationError) { setNoticeText(normalizationError || '총 내용량과 원본 기준량을 확인해 주세요.'); setRegistrationNotice(true); return; }
     if (!basisConfirmed) { setNoticeText('영양정보 수정에서 사용할 원본 기준과 기준량을 확인해 주세요.'); setRegistrationNotice(true); return; }
     if (!food || !client) { setNoticeText('저장할 FMS 물품을 먼저 선택해 주세요.'); setRegistrationNotice(true); return; }
@@ -97,10 +99,16 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
       const payload: NutritionRegistration = { ...normalized, valueBasis: entryMode === 'reference' ? 'fms_unit' : 'label', origin: entryMode, fmsUnit: food.unit ?? '', provenance,
         original: entryMode === 'manual' ? undefined : { basis: result.basis, package: result.package, required: result.required, additional: result.additional } };
       const revision = await client.saveNutrition(food, payload, savedRevision);
-      if (mounted.current) { setSavedRevision(revision); onSaved?.(revision); setNoticeText(entryMode === 'reference' ? `${food.name}의 1${food.unit || '개'} 전체 기준 영양정보를 저장했습니다.` : `${food.name}의 영양성분표 기준과 함량을 그대로 저장했습니다.`); setRegistrationNotice(true); }
+      if (mounted.current) { setSavedRevision(revision); pendingSavedRevision.current = revision; setNoticeText(entryMode === 'reference' ? `${food.name}의 1${food.unit || '개'} 전체 기준 영양정보를 저장했습니다.` : `${food.name}의 영양성분표 기준과 함량을 그대로 저장했습니다.`); setRegistrationNotice(true); }
     } catch (error) {
       if (mounted.current) { setNoticeText(error instanceof Error ? error.message : '저장 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.'); setRegistrationNotice(true); }
     } finally { savingRef.current = false; if (mounted.current) setSaving(false); }
+  }
+  function closeRegistrationNotice() {
+    setRegistrationNotice(false);
+    const revision = pendingSavedRevision.current;
+    pendingSavedRevision.current = undefined;
+    if (revision !== undefined) onSaved?.(revision);
   }
   const [rowOrder, setRowOrder] = useState(() => originalValues.map(item => item.code));
   const values = [...originalValues, ...manualValues].sort((a, b) => rowOrder.indexOf(a.code) - rowOrder.indexOf(b.code));
@@ -234,11 +242,11 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           </View>
         </View></KeyboardAvoidingView>
       </Modal>
-      <Modal visible={registrationNotice} transparent animationType="fade" onRequestClose={() => setRegistrationNotice(false)}>
+      <Modal visible={registrationNotice} transparent animationType="fade" onRequestClose={closeRegistrationNotice}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-register-notice">
           <Text accessibilityRole="header" style={styles.title}>등록 안내</Text>
           <Text testID="nutrition-registration-message" style={styles.body}>{noticeText}</Text>
-          <Pressable testID="nutrition-register-close" accessibilityRole="button" accessibilityLabel="등록 안내 확인" onPress={() => setRegistrationNotice(false)} style={styles.edit}><Text style={styles.editText}>확인</Text></Pressable>
+          <Pressable testID="nutrition-register-close" accessibilityRole="button" accessibilityLabel="등록 안내 확인" onPress={closeRegistrationNotice} style={styles.edit}><Text style={styles.editText}>확인</Text></Pressable>
         </View></KeyboardAvoidingView>
       </Modal>
     </View>
