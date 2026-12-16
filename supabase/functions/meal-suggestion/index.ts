@@ -101,6 +101,17 @@ export function readMealPlan(value: unknown): MealPlan {
   return { summary: limit(plan.summary, 500), days, cautions: texts(plan.cautions, 10) };
 }
 
+/** The meal_plan tool call; if Claude answered in text instead, the JSON object in that text. */
+export function planFrom(content: unknown): unknown {
+  const parts = Array.isArray(content) ? content as { type?: string; name?: string; input?: unknown; text?: string }[] : [];
+  const tool = parts.find(part => part.type === 'tool_use' && part.name === TOOL.name);
+  if (tool) return tool.input;
+  const text = parts.filter(part => part.type === 'text').map(part => part.text ?? '').join('\n');
+  const start = text.indexOf('{'), end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) return null;
+  try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+}
+
 export function claudeRequest(data: Outgoing) {
   const lines = [
     `나이: ${data.age ?? '정보 없음'}`, `성별: ${data.gender ?? '정보 없음'}`,
@@ -108,8 +119,8 @@ export function claudeRequest(data: Outgoing) {
     `상담내용:${data.consultations.length ? '\n' + data.consultations.map(row => `- ${row.date ? row.date + ' ' : ''}${row.note}`).join('\n') : ' 없음'}`,
     `받은 식품:\n${data.items.map(item => `- ${item.name} ${item.quantity}${item.unit}${item.parts.length ? ` (실제: ${item.parts.join(', ')})` : ''}${Object.keys(item.perUnit).length ? ` / 1${item.unit}당 ${Object.entries(item.perUnit).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}`).join('\n')}`,
   ];
-  return { model: MODEL, max_tokens: 8000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: TOOL.name },
-    messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 ${DAYS}일 식단을 meal_plan 도구로 제안해 주세요.` }] };
+  return { model: MODEL, max_tokens: 8000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
+    messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 ${DAYS}일 식단을 제안해 주세요. 답은 반드시 meal_plan 도구 하나로만 주세요.` }] };
 }
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -149,8 +160,7 @@ export async function handle(request: Request, env: (name: string) => string | u
   if (!answer.ok) console.error('claude failed', answer.status, result?.error?.type ?? '', String(result?.error?.message ?? '').slice(0, 300));
   if (!answer.ok) return reply({ error: answer.status === 401 ? 'AI_KEY_INVALID' : answer.status === 400 && /credit/i.test(JSON.stringify(result)) ? 'AI_NO_CREDIT' : 'AI_FAILED' }, 502);
   try {
-    const block = (result?.content ?? []).find((part: { type?: string; name?: string }) => part.type === 'tool_use' && part.name === TOOL.name);
-    return reply({ outgoing: data, plan: readMealPlan(block?.input) });
+    return reply({ outgoing: data, plan: readMealPlan(planFrom(result?.content)) });
   } catch { console.error('claude answer invalid', result?.stop_reason ?? ''); return reply({ error: 'AI_ANSWER_INVALID' }, 502); }
 }
 
