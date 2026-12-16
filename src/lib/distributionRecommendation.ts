@@ -33,6 +33,15 @@ const large = ['kg', '킬로그램', 'l', '리터'], small = ['g', '그램', 'ml
 export const DISTRIBUTION_DAYS = 5;
 // One product never gives a person more than this much energy: half of a 2,000 kcal day.
 export const MAX_KCAL_PER_PERSON = 1000;
+// Nor more than 2 kg (2 L for drinks) to carry home: one visit a week, but not a load. A bigger single unit still goes out as one.
+export const MAX_GRAMS_PER_PERSON = 2000;
+// Weight or volume of one FMS unit, from the total content saved with its nutrition. Unknown is undefined.
+function unitGrams(product: DistributionProduct): number | undefined {
+  const saved = product.nutrition as { package?: { quantity?: unknown; unit?: unknown } } | undefined;
+  const amount = Number(saved?.package?.quantity), unit = typeof saved?.package?.unit === 'string' ? unitName(saved.package.unit) : '';
+  const factor = ({ g: 1, kg: 1000, ml: 1, l: 1000 } as Record<string, number>)[unit];
+  return productNutrients(product).gap || !factor || !(amount > 0) ? undefined : amount * factor;
+}
 // Nothing is handed out on Saturday or Sunday, so a date that ends on a weekend really ends on the Friday before.
 export function lastDistributionDay(date: string): string {
   const time = Date.parse(`${date}T00:00:00Z`);
@@ -50,7 +59,7 @@ function daysToGo(day?: string, expiryDate?: string): number {
   return Math.max(1, left);
 }
 // Counted units: today's share (stock ÷ days) divided by today's people, but never more than
-// MAX_KCAL_PER_PERSON of one product. Without registered energy the size is unknown, so one each.
+// MAX_KCAL_PER_PERSON or MAX_GRAMS_PER_PERSON of one product. Without registered energy the size is unknown, so one each.
 // Bulk units are divided into amounts that can be weighed.
 export function parcelQuantity(product: DistributionProduct, available: number, recipients: number, day?: string, expiryDate?: string): number {
   const unit = unitName(product.unit), share = available / recipients;
@@ -59,7 +68,8 @@ export function parcelQuantity(product: DistributionProduct, available: number, 
   const kcal = productNutrients(product).values.A001;
   if (!(kcal > 0)) return 1;
   const today = Math.floor(available / daysToGo(day, expiryDate) / recipients + 1e-9);
-  return Math.max(1, Math.min(today, Math.floor(MAX_KCAL_PER_PERSON / kcal + 1e-9)));
+  const grams = unitGrams(product), byWeight = grams ? Math.floor(MAX_GRAMS_PER_PERSON / grams + 1e-9) : Infinity;
+  return Math.max(1, Math.min(today, Math.floor(MAX_KCAL_PER_PERSON / kcal + 1e-9), byWeight));
 }
 const nearEnd = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 const isUrgent = (row: PlanCandidate, end: string) => !row.reason && row.quantity > 0 && !!row.expiryDate && lastDistributionDay(row.expiryDate) <= end;

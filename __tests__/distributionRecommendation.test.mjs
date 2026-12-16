@@ -136,3 +136,11 @@ test('a date on Saturday or Sunday counts as the Friday before, since nothing is
   // Ending on Sunday, three days ahead of Thursday, is already urgent with a 1-day threshold because it really ends on Friday.
   assert.deepEqual(urgentCandidates(planCandidates(build([food('일요일', '빵류', '2026-12-20'), food('월요일', '빵류', '2026-12-21')]), '2026-12-17'), '2026-12-17', 1).map(row => row.product.id), ['일요일']);
 });
+test('one product never weighs more than 2 kg (2 L) per person, however low its energy', () => {
+  const veg = (weight, unit = 'g') => { const item = food('x', '채소류', '2028-07-01', [25, 30, 5, 2, 0, 2]); item.product.nutrition.package = { quantity: String(weight), unit }; return item.product; };
+  assert.equal(parcelQuantity(veg(1000), 2000, 60, '2026-12-18', '2028-07-01'), 2);   // 1 kg cauliflower: 6 a day by stock, 10 by energy, 2 by weight
+  assert.equal(parcelQuantity(veg(1, 'kg'), 2000, 60, '2026-12-18', '2028-07-01'), 2);
+  assert.equal(parcelQuantity(veg(800), 2000, 60, '2026-12-18', '2028-07-01'), 2);    // 1.6 kg
+  assert.equal(parcelQuantity(veg(1.5, 'L'), 2000, 60, '2026-12-18', '2028-07-01'), 1);
+  assert.equal(parcelQuantity(veg(10, 'kg'), 2000, 60, '2026-12-18', '2028-07-01'), 1);  // a 10 kg sack still goes out as one
+});
