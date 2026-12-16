@@ -200,7 +200,7 @@ test('manual entry opens without a photo and starts every nutrient empty', async
   expect(byId('nutrition-value-D005').props.value).toBe('');
   await act(async () => { await byId('register-nutrition').props.onPress(); });
   expect(byId('nutrition-register-notice')).toBeDefined();
-  expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
+  expect(byId('nutrition-registration-title').props.children).toBe('등록 완료');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
   expect(byId('fms-product-picker')).toBeDefined();
   expect(byId('manual-nutrition-screen')).toBeUndefined();
@@ -212,7 +212,7 @@ test('manual entry opens without a photo and starts every nutrient empty', async
   });
   await chooseGrams();
   await act(async () => { await byId('register-nutrition').props.onPress(); });
-  expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
+  expect(byId('nutrition-registration-title').props.children).toBe('등록 완료');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
 
   expect(byId('fms-product-picker')).toBeDefined();
@@ -404,6 +404,7 @@ test('structured nutrition allows edits, keeps missing values empty, and clears 
   expect(client.saveNutrition).not.toHaveBeenCalled();
   await act(async () => { await byId('nutrition-check-register').props.onPress(); });
   expect(byId('nutrition-register-notice')).toBeDefined();
+  expect(byId('nutrition-registration-title').props.children).toBe('등록하지 못했습니다');
   expect(byId('nutrition-registration-message').props.children).toBe('저장 연결 실패');
   expect(renderer.root.findAllByProps({ visible: true }).length).toBeGreaterThan(0);
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
@@ -688,7 +689,7 @@ test.each(['camera', 'photo'])('%s labels keep their basis and return to the pic
   expect(saved.basis.type).toBe('per_quantity');
   expect(saved.basis.quantity).toBe('100');
   expect(saved.required[0].value).toBe('200');
-  expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
+  expect(byId('nutrition-registration-title').props.children).toBe('등록 완료');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
   expect(byId('fms-product-picker')).toBeDefined();
   expect(byId('nutrition-review')).toBeUndefined();
@@ -713,12 +714,13 @@ test('manual entry stays open after validation or save errors and exits only aft
   await chooseGrams();
   client.saveNutrition.mockRejectedValueOnce(new Error('저장 연결 실패'));
   await act(async () => { await byId('register-nutrition').props.onPress(); });
+  expect(byId('nutrition-registration-title').props.children).toBe('등록하지 못했습니다');
   expect(byId('nutrition-registration-message').props.children).toBe('저장 연결 실패');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
   expect(byId('nutrition-value-A001').props.value).toBe('375');
   expect(client.loadProducts).toHaveBeenCalledTimes(1);
   await act(async () => { await byId('register-nutrition').props.onPress(); });
-  expect(byId('nutrition-registration-message').props.children).toContain('저장했습니다');
+  expect(byId('nutrition-registration-title').props.children).toBe('등록 완료');
   await act(async () => { byId('nutrition-register-close').props.onPress(); });
   expect(byId('fms-product-picker')).toBeDefined();
   expect(byId('manual-nutrition-screen')).toBeUndefined();

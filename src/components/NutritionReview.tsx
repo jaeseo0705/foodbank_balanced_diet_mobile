@@ -10,6 +10,7 @@ import { QuantityInput, UnitPicker } from './QuantityInput';
 import { isNutritionNumber } from '../lib/nutritionValidation';
 import type { FmsFood } from '../lib/nutritionValidation';
 import { FmsCloudContext } from '../context/FmsCloudContext';
+import { SaveResultUnknownError } from '../lib/saveResult';
 import { measuredFmsPackage, prepareNutritionRegistration, resolveNutritionBasis, sameDimension, type NormalizedNutrition, type NutritionRegistration, type PackageStatus, type Preparation } from '../lib/nutritionNormalization';
 import { publicFoodDetails } from '../lib/publicFood';
 
@@ -97,7 +98,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const [draftBasis, setDraftBasis] = useState(basisText);
   const [draftQuantity, setDraftQuantity] = useState(packageQuantity);
   const [draftUnit, setDraftUnit] = useState(packageUnit);
-  const [registrationNotice, setRegistrationNotice] = useState(false);
+  const [notice, setNotice] = useState<{ title: string; message: string; done?: boolean }>();
   // Photo results are read-only until the user presses 수정; manual entry starts from empty fields, so it stays editable.
   const [editingValues, setEditingValues] = useState(!!initialRegistration);
   const valuesLocked = isReference || (entryMode === 'photo' && !editingValues);
@@ -111,7 +112,6 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const isLocked = (item: NutritionValue) => valuesLocked && (isReference || !openFields.has(item.code ?? item.name));
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [rawTextOpen, setRawTextOpen] = useState(false);
-  const [noticeText, setNoticeText] = useState('');
   const client = useContext(FmsCloudContext);
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false), mounted = useRef(true);
@@ -123,27 +123,32 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const [operatorDrafts, setOperatorDrafts] = useState<Record<string, NutritionValue['operator']>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.operator])));
   const [checkOpen, setCheckOpen] = useState(false);
   const openBasisAfterNotice = useRef(false);
+  const action = initialRegistration ? '수정' : '등록';
+  const showFailure = (message: string) => setNotice({ title: `${action}하지 못했습니다`, message });
   async function register(confirmed = false) {
     if (savingRef.current) return;
     pendingSavedRevision.current = undefined;
     if (entryMode === 'photo' && (!readBasis(basisText, result.basis) || !packageQuantity.trim())) {
       openBasisAfterNotice.current = true;
-      setNoticeText('총 내용량과 영양정보 기준을 입력해 주세요.'); setRegistrationNotice(true); return;
+      showFailure('총 내용량과 영양정보 기준을 입력해 주세요.'); return;
     }
     // Never stop at a value the user already sees on screen: ask once, then save what is shown.
     if (!confirmed && (unchecked.length || blanks.length || !basisConfirmed)) { setCheckOpen(true); return; }
     const { normalized, normalizationError } = confirmed ? prepare(true) : prepared;
-    if (!normalized || normalizationError) { setNoticeText(normalizationError || '총 내용량과 원본 기준량을 확인해 주세요.'); setRegistrationNotice(true); return; }
+    if (!normalized || normalizationError) { showFailure(normalizationError || '총 내용량과 원본 기준량을 확인해 주세요.'); return; }
     if (confirmed) setBasisConfirmed(true);
-    if (!food || !client) { setNoticeText('저장할 FMS 물품을 먼저 선택해 주세요.'); setRegistrationNotice(true); return; }
+    if (!food || !client) { showFailure('저장할 FMS 물품을 먼저 선택해 주세요.'); return; }
     savingRef.current = true; setSaving(true);
     try {
       const payload: NutritionRegistration = { ...normalized, origin: entryMode, fmsUnit: food.unit ?? '', provenance, ...(isReference && preparation ? { preparation } : {}),
         original: initialRegistration?.original ?? (entryMode === 'manual' ? undefined : { basis: result.basis, package: result.package, required: result.required, additional: result.additional }) };
       const revision = await client.saveNutrition(food, payload, savedRevision);
-      if (mounted.current) { setSavedRevision(revision); pendingSavedRevision.current = revision; setNoticeText(isReference ? `${food.name}의 영양정보를 저장했습니다.` : `${food.name}의 영양성분표 기준과 함량을 그대로 저장했습니다.`); setRegistrationNotice(true); }
+      if (mounted.current) { setSavedRevision(revision); pendingSavedRevision.current = revision; setNotice({ title: `${action} 완료`, message: food.name, done: true }); }
     } catch (error) {
-      if (mounted.current) { setNoticeText(error instanceof Error ? error.message : '저장 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.'); setRegistrationNotice(true); }
+      if (!mounted.current) return;
+      if (error instanceof SaveResultUnknownError || !(error instanceof Error)) setNotice({ title: `${action} 결과를 확인하지 못했습니다`,
+        message: `인터넷 연결을 확인하고 물품 목록을 새로고침해 ${initialRegistration ? '값이 바뀌었는지' : '‘등록 완료’로 바뀌었는지'} 확인해 주세요.` });
+      else showFailure(error.message);
     } finally { savingRef.current = false; if (mounted.current) setSaving(false); }
   }
   function choosePackage(status: PackageStatus) {
@@ -161,7 +166,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     if (missingPackage || missingPreparation) onCancel?.();
   }
   function closeRegistrationNotice() {
-    setRegistrationNotice(false);
+    setNotice(undefined);
     const revision = pendingSavedRevision.current;
     pendingSavedRevision.current = undefined;
     if (revision !== undefined) onSaved?.(revision);
@@ -385,11 +390,11 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           </View>
         </View></View>
       </Modal>
-      <Modal visible={registrationNotice} transparent animationType="fade" onRequestClose={closeRegistrationNotice}>
+      <Modal visible={!!notice} transparent animationType="fade" onRequestClose={closeRegistrationNotice}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-register-notice">
-          <Text accessibilityRole="header" style={styles.title}>등록 안내</Text>
-          <Text testID="nutrition-registration-message" style={styles.body}>{noticeText}</Text>
-          <Pressable testID="nutrition-register-close" accessibilityRole="button" accessibilityLabel="등록 안내 확인" onPress={closeRegistrationNotice} style={styles.edit}><Text style={styles.editText}>확인</Text></Pressable>
+          <Text accessibilityRole="header" testID="nutrition-registration-title" style={styles.title}>{notice?.title}</Text>
+          <Text testID="nutrition-registration-message" style={notice?.done ? styles.checkItem : styles.body}>{notice?.message}</Text>
+          <Pressable testID="nutrition-register-close" accessibilityRole="button" accessibilityLabel="확인" onPress={closeRegistrationNotice} style={styles.edit}><Text style={styles.editText}>확인</Text></Pressable>
         </View></KeyboardAvoidingView>
       </Modal>
     </View>

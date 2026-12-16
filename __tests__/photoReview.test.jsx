@@ -3,6 +3,7 @@ import TestRenderer, { act } from 'react-test-renderer';
 import { NutritionReview } from '../src/components/NutritionReview';
 import { FmsCloudContext } from '../src/context/FmsCloudContext';
 import { parseNutrition } from '../src/lib/nutritionParser';
+import { SaveResultUnknownError } from '../src/lib/saveResult';
 
 const lines = ['영양정보', '총 내용량 25 g', '나트륨 10 mg', '탄수화물 219'].map((text, i) => ({ text, confidence: 0.9, bounds: { x: 0.1, y: 0.1 + i * 0.05, width: 0.5, height: 0.02 } }));
 const byId = (tree, id) => tree.root.findAll(node => node.props.testID === id)[0];
@@ -88,6 +89,23 @@ describe('uncertain values never block registration', () => {
     await press('nutrition-check-register');
     expect(saved(client, 'A009')).toMatchObject({ value: '4', state: 'exact' });
     expect(saved(client, 'A007').value).toBeUndefined();
+    await act(async () => { tree.unmount(); });
+  });
+
+  test('the notice title tells whether the product was registered, failed, or is unknown', async () => {
+    const { tree, client, press } = await open();
+    const notice = () => [byId(tree, 'nutrition-registration-title').props.children, byId(tree, 'nutrition-registration-message').props.children];
+    client.saveNutrition.mockRejectedValueOnce(new Error('FMS 물품의 기준단위가 변경됐습니다. 물품을 다시 선택해 주세요.')).mockRejectedValueOnce(new SaveResultUnknownError('x'));
+    const save = async () => { await press('register-nutrition'); if (byId(tree, 'nutrition-check-register')) await press('nutrition-check-register'); };
+    await save();
+    expect(notice()).toEqual(['등록하지 못했습니다', 'FMS 물품의 기준단위가 변경됐습니다. 물품을 다시 선택해 주세요.']);
+    await press('nutrition-register-close');
+    await save();
+    expect(notice()[0]).toBe('등록 결과를 확인하지 못했습니다');
+    expect(notice()[1]).toContain('새로고침');
+    await press('nutrition-register-close');
+    await save();
+    expect(notice()).toEqual(['등록 완료', '젤리']);
     await act(async () => { tree.unmount(); });
   });
 

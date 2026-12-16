@@ -100,6 +100,7 @@ test('a public DB reference keeps its 100g values while only the total content i
   expect(byId('package-option-estimated')).toBeUndefined();
   await click('package-option-unknown');
   await click('register-nutrition');
+  expect(byId('nutrition-registration-title').props.children).toBe('수정 완료');
   const [, payload] = client.saveNutrition.mock.calls[0];
   expect(payload.packageStatus).toBe('unknown');
   expect(payload.required[0].value).toBe('200');

@@ -6,6 +6,7 @@ import { readReceivedItems, trimReceived, validateReceived, type ReceivedItem, t
 import { buildDistributionStock, distributionCollections } from './distributionStock';
 import type { DistributionStock } from './distribution.types';
 import { readPlans, validatePlan, type DistributionPlan, type PlanItem } from './distributionPlan';
+import { SaveResultUnknownError } from './saveResult';
 // Same public client configuration as FMS. Never use a service_role/secret key.
 const baseUrl = 'https://aqbmgufdixxhvtmmrwyp.supabase.co';
 const publicKey = 'sb_publishable_AUZp6KJ0LDAaWrBMIS3n_g_PfrKVRAy';
@@ -64,7 +65,7 @@ export function createFmsClient(onExpired: () => void) {
       }
       return data;
     } catch (error) {
-      if (error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) throw Error('인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
+      if (error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) throw Object.assign(Error('인터넷 연결을 확인한 뒤 다시 시도해 주세요.'), { noAnswer: true });
       throw error;
     } finally { clearTimeout(timeout); }
   }
@@ -149,9 +150,13 @@ export function createFmsClient(onExpired: () => void) {
     const reply = await request(`/rest/v1/rpc/${endpoint}`, { token: jwt, body: {
       p_product_id: food.id, p_expected_nutrition_revision: expectedRevision,
       p_expected_unit: food.unit, ...(nutrition === null ? {} : { p_nutrition: nutrition }),
-    } });
+    } }).catch(error => {
+      // No connection, a timeout or an unreadable answer: the save itself may still have gone through.
+      if (nutrition !== null && (error instanceof SyntaxError || (error as { noAnswer?: boolean }).noAnswer)) throw new SaveResultUnknownError('저장 결과를 확인하지 못했습니다.');
+      throw error;
+    });
     if (generation !== current) throw Error('다시 로그인해 주세요.');
-    if (!reply || !Number.isSafeInteger(reply.nutrition_revision) || reply.nutrition_revision !== expectedRevision + 1) throw Error(`${nutrition === null ? '삭제' : '저장'} 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.`);
+    if (!reply || !Number.isSafeInteger(reply.nutrition_revision) || reply.nutrition_revision !== expectedRevision + 1) throw nutrition === null ? Error('삭제 결과를 확인하지 못했습니다. 물품을 다시 선택해 확인해 주세요.') : new SaveResultUnknownError('저장 결과를 확인하지 못했습니다.');
     return reply.nutrition_revision as number;
   }
   const saveNutrition = (food: FmsFood, nutrition: NutritionRegistration, expectedRevision: number) =>

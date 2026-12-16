@@ -82,3 +82,18 @@ test('deletes only the selected product nutrition through the revision-checked R
     });
   } finally { global.fetch = original; }
 });
+
+test('a save without a readable answer is reported as unknown, not as failed', async () => {
+  const { SaveResultUnknownError } = await import('../src/lib/saveResult.ts');
+  const old = global.fetch;
+  const answers = [() => { throw new TypeError('Network request failed'); }, () => { throw Object.assign(new Error('Aborted'), { name: 'AbortError' }); },
+    () => ({ ok: false, status: 502, json: async () => JSON.parse('<html>') }), () => response({ nutrition_revision: 9 })];
+  try {
+    for (const answer of answers) {
+      global.fetch = async url => url.includes('/auth/') ? response(session) : answer();
+      const client = createFmsClient(() => {}); await client.signIn('x@y.z', 'pw');
+      await assert.rejects(client.saveNutrition(food, payload, 0), SaveResultUnknownError);
+      await assert.rejects(client.deleteNutrition(food, 0), error => !(error instanceof SaveResultUnknownError));
+    }
+  } finally { global.fetch = old; }
+});
