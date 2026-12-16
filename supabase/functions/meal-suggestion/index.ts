@@ -77,10 +77,11 @@ export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 �
 - 끼니는 요리 하나가 아니라 한국 가정의 한 상으로 짜세요. menu에는 그 끼니에 차리는 것을 쉼표로 나열하세요. 예: "밥, 제육볶음, 김치", "밥, 콜리플라워 볶음, 김치", "베이글, 야쿠르트", "누룽지, 김치". 아침은 가볍게, 점심과 저녁은 밥과 반찬으로 하고, 빵은 저녁에 넣지 마세요.
 - 한국 가정에서 실제로 먹는 반찬·요리 이름만 쓰세요. 재료 이름에 조리법을 붙여 새 요리를 지어내지 마세요(나쁜 예: 김치국밥, 콜리 국, 콜리 찜, 김치 밥).
 - 같은 주재료(예: 제육, 콜리플라워)는 이틀 연속 쓰지 말고, 같은 날 두 끼에 쓰지 마세요. 많이 남는 주재료는 억지로 쓰지 말고 leftovers에 적고, 오래 둘 것은 tip에 냉동 보관을 안내하세요.
-- 받은 식품은 반찬이나 주식으로 자연스럽게 넣으세요. 받은 식품 없이 밥과 김치만으로 차리는 끼니는 하루 1끼까지만 허용하고, 메뉴는 꾸미지 말고 "밥, 김치"로 쓰세요(uses는 빈 목록).
+- 모든 끼니에 받은 식품을 하나 이상 넣으세요(uses는 비울 수 없습니다). 받은 식품 없이 밥과 김치만으로 차리는 끼니는 만들지 마세요.
+- 같은 끼니 자리(예: 1일 점심과 2일 점심)에 이틀 연속 같은 중심 음식(short)을 넣지 마세요. 밥은 중심 음식이 아니니 short에 "밥"만 쓰지 마세요.
 - 김치가 중심인 요리(김치볶음밥, 김치찌개 등)도 주재료로 보고, 이틀 연속 쓰지 말고 식단 전체에서 2번까지만 쓰세요.
 - 같은 메뉴를 반복하지 마세요. 같은 메뉴 이름은 식단 전체에서 최대 2번까지이고, 이어진 날의 같은 끼니(예: 1일 점심과 2일 점심)에는 같은 메뉴를 넣지 마세요.
-- 받은 식품의 종류가 적어서 이 규칙을 지키며 채울 수 없으면, 같은 것으로 날짜를 채우지 말고 일수를 줄이세요.
+- 받은 식품으로 이 규칙을 모두 지키며 채울 수 있는 날까지만 짜세요. 끼니를 채우려고 규칙을 어기지 말고 일수를 줄이세요(1~2일이어도 괜찮습니다).
 - 경관식·영양음료·우유·음료 같은 마실 것은 끼니를 대신하지 말고 곁들임으로만 쓰세요. 같은 마실 것이나 같은 곁들임을 3일 연속 같은 끼니에 넣지 말고, 여러 끼니와 날에 고르게 나눠 넣으세요. 특이사항이나 상담내용에 매일 먹어야 한다고 적혀 있으면 그때만 예외입니다.
 - 다양하게 짤 수 없을 만큼 받은 식품이 적으면, 같은 메뉴로 날짜를 채우지 말고 일수를 줄이세요.
 - 제품명은 짧게 쓰세요. 예: "널담 고단백 저당 배꼽 베이글 플레인" → "베이글".
@@ -108,7 +109,7 @@ export const TOOL = {
           properties: { time: { type: 'string', enum: ['아침', '점심', '저녁'] },
             short: text('식단표 칸에 넣을 그 끼니의 중심 반찬이나 주식 (8자 이내, 예: "제육볶음", "누룽지")'),
             menu: text('차리는 것을 쉼표로 나열 (25자 이내, 예: "밥, 제육볶음, 김치")'),
-            uses: list('이 끼니에 쓰는 받은 식품과 양, 짧은 이름으로 (예: "베이글 1개")'),
+            uses: { ...list('이 끼니에 쓰는 받은 식품과 양, 짧은 이름으로 (예: "베이글 1개"), 1개 이상'), minItems: 1 },
             extra: list('이 끼니에 쓰는 기본 재료(밥, 김치, 간장, 소금, 식용유, 물)와 양만 (예: "밥 2/3공기")'),
             steps: list('만드는 법, 1~3단계, 각 20자 이내'),
             tip: text('한 줄 팁 (25자 이내, 선택)') } } } } } },
@@ -150,8 +151,11 @@ export function repeated(plan: MealPlan): boolean {
   const item = (use: string) => use.replace(/[\d./~약]+\s*(?:개|캔|g|kg|ml|mL|L|조각|봉|팩|병|공기|컵)?|\s+/g, '');
   const at = (i: number, time: string) => new Set(plan.days[i]?.meals.filter(meal => meal.time === time).flatMap(meal => meal.uses.map(item)).filter(Boolean));
   if (plan.days.some((_, i) => i >= 2 && ['아침', '점심', '저녁'].some(time => [...at(i, time)].some(name => at(i - 1, time).has(name) && at(i - 2, time).has(name))))) return true;
-  // More than one meal a day with nothing received, or a kimchi-centred dish on consecutive days or more than twice.
-  if (plan.days.some(day => day.meals.filter(meal => !meal.uses.length).length > 1)) return true;
+  // A meal with nothing received, the same centre dish at the same meal two days running ("밥" every lunch),
+  // or a kimchi-centred dish on consecutive days or more than twice.
+  if (plan.days.some(day => day.meals.some(meal => !meal.uses.length))) return true;
+  if (plan.days.some(day => day.meals.some(meal => key(meal.short) === '밥'))) return true;
+  if (plan.days.some((day, i) => i > 0 && day.meals.some(meal => plan.days[i - 1].meals.some(other => other.time === meal.time && key(other.short) === key(meal.short))))) return true;
   const kimchi = (i: number) => (plan.days[i]?.meals ?? []).some(meal => /김치(?:볶음|찌개|전|국|비빔|덮밥|밥)/.test(meal.short + meal.menu));
   if (plan.days.filter((_, i) => kimchi(i)).length > 2 || plan.days.some((_, i) => i > 0 && kimchi(i) && kimchi(i - 1))) return true;
   // The same main food (not a drink) on three days running, at any meal ("제육" every day).

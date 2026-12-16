@@ -84,7 +84,9 @@ test('a plan that repeats the same menu is flagged for staff', () => {
   assert.equal(repeated(anyMeal([[['점심', '제육 1/7']], [['저녁', '제육 1/7']], [['점심', '제육볶음 1/7'], ['아침', '베이글 1개']]])), false); // different words: '제육' vs '제육볶음'
   assert.equal(repeated(anyMeal([[['점심', '제육 1/7']], [['저녁', '제육 1/7']], [['아침', '제육 1/7']]])), true);  // main food three days running
   assert.equal(repeated(anyMeal([[['아침', '야쿠르트 1개']], [['점심', '야쿠르트 1개']], [['저녁', '야쿠르트 1개']]])), false); // a drink a day is fine
-  assert.equal(repeated(anyMeal([[['아침', ''], ['저녁', '']]])), true);  // two meals without received food in one day
+  assert.equal(repeated(anyMeal([[['아침', ''], ['저녁', '제육 1/7']]])), true);  // a meal without received food
+  assert.equal(repeated(days([['베이글', '밥']])), true);                                // "밥" as the centre of a meal
+  assert.equal(repeated({ ...days([['베이글'], ['누룽지']]), days: [0, 1].map(i => ({ day: `${i + 1}일차`, meals: [{ ...m('점심', `상${i}`), short: '제육볶음', uses: [`u${i}`] }] })) }), true); // same lunch centre two days running
   const kim = shorts => ({ summary: '', leftovers: [], cautions: [], staffNotes: [], days: shorts.map((sh, i) => ({ day: `${i + 1}일차`, meals: [{ ...m('저녁', sh) }] })) });
   assert.equal(repeated(kim(['김치볶음밥', '제육볶음', '김치찌개'])), false);
   assert.equal(repeated(kim(['김치볶음밥', '김치찌개'])), true);           // kimchi dish two days running
