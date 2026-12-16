@@ -97,6 +97,6 @@ test('after the received items are saved, staff see what will be sent to the AI 
   await press('meal-person-p1'); await press('received-confirm'); await press('meal-person-p1'); await press('received-suggest');
   expect(client.mealSuggestion).toHaveBeenCalledWith('preview', ids.past, 'p1', expect.any(Object)); expect(shown('meal-outgoing')).toContain('79세'); expect(shown('meal-outgoing')).toContain('혈당 관리');
   expect(byId('meal-suggest-result')).toBeUndefined(); await press('meal-suggest');
-  expect(client.mealSuggestion).toHaveBeenLastCalledWith('suggest', ids.past, 'p1', expect.any(Object)); expect(shown('meal-suggest-result')).toContain('즉석밥과 김치'); expect(shown('meal-suggest-result')).toContain('단 음식은 조금만');
+  expect(client.mealSuggestion).toHaveBeenLastCalledWith('suggest', ids.past, 'p1', expect.any(Object)); expect(shown('meal-suggest-result')).toContain('즉석밥과 김치'); expect(shown('meal-suggest-result')).toContain('단 음식은 조금만'); expect(byId('meal-outgoing')).toBeUndefined(); expect(shown('meal-suggestion-screen')).toContain('이렇게 먹으면 좋아요');
   await press('back-button'); await press('received-suggest'); client.mealSuggestion.mockRejectedValueOnce(new Error('식단 추천을 받지 못했습니다.')); await press('meal-suggest'); expect(shown('meal-suggest-error')).toContain('받지 못했습니다');
 });

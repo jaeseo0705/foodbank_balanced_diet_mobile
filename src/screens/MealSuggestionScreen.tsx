@@ -35,7 +35,7 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
   const bottom = !outgoing ? null : result ? <Secondary testID="meal-suggest-again" label="다시 추천" disabled={busy} onPress={() => { void suggest(); }} />
     : <>{!!error && <Text testID="meal-suggest-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}
       <Primary testID="meal-suggest" label={busy ? '식단을 만드는 중… (최대 1분)' : '이 내용으로 식단 추천'} disabled={busy} onPress={() => { void suggest(); }} /></>;
-  return <Frame title="식단 추천" onBack={() => { if (!busy) onBack(); }} testID="meal-suggestion-screen" bottom={bottom}>
+  return <Frame title={result ? '이렇게 먹으면 좋아요' : '식단 추천'} onBack={() => { if (!busy) onBack(); }} testID="meal-suggestion-screen" bottom={bottom}>
     {!outgoing ? <StockStatus error={loadError} onRetry={() => { void preview(); }} /> :
     <ScrollView contentContainerStyle={shared.scroll}>
       <View><Text style={styles.person}>{recipient.name}</Text><Text style={shared.body}>{planDay(plan.date)} 배분안</Text></View>
@@ -54,6 +54,8 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
         {!!result.cautions.length && <View style={styles.card}><Text style={shared.subheading}>주의할 점</Text>{result.cautions.map((text, i) => <Text key={i} style={shared.body}>· {text}</Text>)}</View>}
         <Text style={shared.note}>AI가 만든 제안입니다. 직원이 확인한 뒤 안내해 주세요. 의료적인 판단을 대신하지 않습니다.</Text>
       </View>}
+      {/* What is sent is for staff only; the result screen is the one shown to the person. */}
+      {!result && <>
       <View style={shared.section}><Text style={shared.sectionTitle}>AI에 보내는 내용</Text></View>
       <Text style={shared.note}>이름, 주민등록번호, 전화번호, 주소는 보내지 않습니다. 메모 속 이름·연락처·주소는 삭제 후 보냅니다.</Text>
       <View testID="meal-outgoing" style={styles.card}>
@@ -64,6 +66,7 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
         <Row label="상담내용" value={outgoing.consultations.length ? outgoing.consultations.map(row => `${row.date ? row.date + ' ' : ''}${row.note}`).join('\n') : '없음'} />
         <Row label="받은 식품" value={outgoing.items.map(item => `${item.name} ${item.quantity}${item.unit}${item.parts.length ? ` (${item.parts.join(', ')})` : ''}`).join('\n')} />
       </View>
+      </>}
     </ScrollView>}
   </Frame>;
 }
