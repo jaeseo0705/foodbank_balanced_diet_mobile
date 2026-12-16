@@ -18,8 +18,10 @@ jest.mock('expo-image-picker', () => ({
 jest.mock('../src/lib/fmsCloud', () => ({ createFmsClient: jest.fn(() => ({
   signIn: jest.fn().mockResolvedValue(undefined), clear: jest.fn(),
   loadInventory: jest.fn().mockResolvedValue([
-    { id: 'p1', name: '시험 물품', barcode: '880001', category: '식품', unit: '개', quantity: 7 },
-    { id: 'p2', name: '품절 물품', barcode: '880002', category: '식품', unit: '봉', quantity: 0 },
+    { id: 'p1', name: '시험 물품', barcode: '880001', category: '식품', unit: '개', quantity: 7, expiryDate: '2099-03-01', deadlineType: '소비기한' },
+    { id: 'p2', name: '품절 물품', barcode: '880002', category: '식품', unit: '봉', quantity: 0, expiryDate: '2099-01-01', deadlineType: '소비기한' },
+    { id: 'p3', name: '임박 물품', barcode: '880003', category: '식품', unit: '개', quantity: 2, expiryDate: '2099-02-01', deadlineType: '소비기한' },
+    { id: 'p4', name: '기한 없는 물품', barcode: '880004', category: '식품', unit: '개', quantity: 1, expiryDate: '', deadlineType: '' },
   ]),
   searchFoods: jest.fn().mockResolvedValue([]), saveNutrition: jest.fn().mockResolvedValue(1),
   loadDistributionPlans: jest.fn().mockResolvedValue([]),
@@ -563,8 +565,10 @@ test('inventory reads cloud stock, filters zero stock, searches and refreshes', 
   const client = createFmsClient.mock.results.at(-1).value;
   await act(async () => { byId('task-inventory').props.onPress(); });
   expect(client.loadInventory).toHaveBeenCalledTimes(1);
-  expect(byId('inventory-list').props.data.map(item => item.id)).toEqual(['p1']);
+  expect(byId('inventory-list').props.data.map(item => item.id)).toEqual(['p3', 'p1', 'p4']);
   expect(byId('inventory-stock-only')).toBeUndefined();
+  expect(byId('inventory-expiry-p3').props.children.join('')).toBe('소비기한 2099-02-01');
+  expect(byId('inventory-expiry-p4').props.children.join('')).toBe('기한 미등록');
   await act(async () => { byId('inventory-search').props.onChangeText('880002'); });
   expect(byId('inventory-list').props.data).toEqual([]);
   await act(async () => { byId('inventory-search').props.onChangeText('880001'); });

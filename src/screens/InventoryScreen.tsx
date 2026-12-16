@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
 import type { InventoryItem } from '../lib/fmsInventory';
+import { expiryLabel } from '../lib/distributionPlan';
 import { colors, radius } from '../theme';
 
 export function InventoryScreen({ onBack }: { onBack: () => void }) {
@@ -30,7 +31,10 @@ export function InventoryScreen({ onBack }: { onBack: () => void }) {
   }, [load]);
   const key = query.trim().toLocaleLowerCase();
   // 재고 현황은 현재 재고가 있는 물품만 보여 줍니다.
-  const filtered = items.filter(item => item.quantity > 0 && (!key || [item.name, item.barcode, item.category].some(value => value.toLocaleLowerCase().includes(key))));
+  const filtered = items.filter(item => item.quantity > 0 && (!key || [item.name, item.barcode, item.category].some(value => value.toLocaleLowerCase().includes(key))))
+    // 기한이 가까운 물품이 위로, 기한이 없는 물품은 맨 아래로
+    .sort((a, b) => (a.expiryDate || '9999-12-31').localeCompare(b.expiryDate || '9999-12-31') || a.name.localeCompare(b.name, 'ko'));
+  const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   return <SafeAreaView style={styles.screen} testID="section-screen">
     <View style={styles.content} testID="inventory-screen">
       <View style={styles.header}>
@@ -47,7 +51,7 @@ export function InventoryScreen({ onBack }: { onBack: () => void }) {
               ListEmptyComponent={<Text testID="inventory-empty" style={styles.empty}>{key ? '검색 결과가 없습니다.' : '현재 재고가 있는 물품이 없습니다.'}</Text>}
               renderItem={({ item }) => <View testID={`inventory-item-${item.id}`} style={styles.card}>
                 <Text style={styles.name}>{item.name}</Text>
-                <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
+                <Text testID={`inventory-expiry-${item.id}`} style={[styles.body, !!item.expiryDate && item.expiryDate < today && styles.expired]}>{expiryLabel(item.expiryDate ?? '', item.deadlineType ?? '')}{item.expiryDate && item.expiryDate < today ? ' · 기한 경과' : ''}</Text>
                 {!!item.category && <Text style={styles.body}>{item.category}</Text>}
                 <View style={styles.quantityRow}><Text style={styles.body}>현재 재고</Text><Text testID={`inventory-quantity-${item.id}`} style={styles.quantity}>{item.quantity.toLocaleString('ko-KR', { maximumFractionDigits: 6 })}{item.unit ? ` ${item.unit}` : ''}</Text></View>
               </View>} />
@@ -67,6 +71,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.5 },
   search: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, fontSize: 17, color: colors.text },
   body: { color: colors.body, fontSize: 15, lineHeight: 23 },
+  expired: { color: colors.danger, fontWeight: '600' },
   summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   updated: { color: colors.body, fontSize: 14, lineHeight: 23 },
   list: { gap: 12, paddingBottom: 32 },

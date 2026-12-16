@@ -53,6 +53,7 @@ test('decimal quantities are rounded as in FMS', () => {
 
 // Load the actual client without Expo/Jest; all HTTP below is a test double.
 const { createFmsClient } = await import('../src/lib/fmsCloud.ts');
+const { distributionCollections } = await import('../src/lib/distributionStock.ts');
 const response = (data, status = 200) => ({ ok: status < 400, status, json: async () => data });
 const session = { access_token: 'access-u1', refresh_token: 'refresh-u1', expires_in: 3600, user: { id: 'u1' } };
 test('inventory requests require login, use owner filter and are read-only', async () => {
@@ -69,9 +70,28 @@ test('inventory requests require login, use owner filter and are read-only', asy
     assert.equal(params.get('user_id'), 'eq.u1');
     assert.equal(options.method, 'GET');
     assert.equal(options.headers.Authorization, 'Bearer access-u1');
-    assert.equal(params.get('select'), ['revision', ...inventoryCollections.map(key => `${key}:payload->records->collections->${key}`)].join(','));
+    assert.equal(params.get('select'), ['revision', ...distributionCollections.map(key => `${key}:payload->records->collections->${key}`)].join(','));
     client.clear(); await assert.rejects(client.loadInventory(), /로그인/);
     assert.equal(calls.length, 2);
+  } finally { globalThis.fetch = previous; }
+});
+test('inventory items carry the earliest remaining expiry date', async () => {
+  const previous = globalThis.fetch;
+  const db = { ...blank(), stockMovements: [] };
+  db.donations = [{ date: '2026-12-01', createdAt: '2026-12-01T00:00:00Z', items: [
+    { productId: 'p1', quantity: 5, location: 'A', expiryDate: '2027-03-01', deadlineType: '소비기한' },
+    { productId: 'p1', quantity: 2, location: 'A', expiryDate: '2027-01-15', deadlineType: '소비기한' },
+    { productId: 'p2', quantity: 4, location: 'A', expiryDate: '', deadlineType: '소비기한' },
+  ] }];
+  db.provisions = [{ date: '2026-12-02', createdAt: '2026-12-02T00:00:00Z', items: [{ productId: 'p1', quantity: 2, location: 'A', expiryDate: '2027-01-15' }] }];
+  globalThis.fetch = async url => response(url.includes('/auth/') ? session : [{ revision: 1, ...db }]);
+  try {
+    const client = createFmsClient(() => {}); await client.signIn('test@example.com', 'password');
+    const items = await client.loadInventory();
+    assert.equal(items[0].quantity, 5);
+    assert.equal(items[0].expiryDate, '2027-03-01');
+    assert.equal(items[0].deadlineType, '소비기한');
+    assert.equal(items[1].expiryDate, '');
   } finally { globalThis.fetch = previous; }
 });
 test('late inventory reply after logout cannot populate another session', async () => {

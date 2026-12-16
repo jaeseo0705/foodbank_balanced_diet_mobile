@@ -1,4 +1,4 @@
-import { buildInventory, inventoryCollections, type InventoryItem } from './fmsInventory';
+import { buildInventory, type InventoryItem } from './fmsInventory';
 import type { FmsFood } from './nutritionValidation';
 import { readPublicFoods, type PublicFood } from './publicFood';
 import type { NutritionRegistration } from './nutritionNormalization';
@@ -114,11 +114,23 @@ export function createFmsClient(onExpired: () => void) {
   async function loadInventory(): Promise<InventoryItem[]> {
     const jwt = await token(), current = generation, userId = session!.user.id;
     // Read only product and stock-ledger collections from a single revision.
-    const select = ['revision', ...inventoryCollections.map(key => `${key}:payload->records->collections->${key}`)].join(',');
+    // Stock movements are read too, so each item can show its earliest remaining expiry date.
+    const select = ['revision', ...distributionCollections.map(key => `${key}:payload->records->collections->${key}`)].join(',');
     const rows = await request(`/rest/v1/fms_states?select=${encodeURIComponent(select)}&user_id=eq.${encodeURIComponent(userId)}`, { token: jwt });
     if (generation !== current) throw Error('다시 로그인해 주세요.');
     if (!Array.isArray(rows) || rows.length > 1) throw Error('FMS 자료 형식을 확인해 주세요.');
-    return rows.length ? buildInventory(rows[0]) : [];
+    if (!rows.length) return [];
+    const items = buildInventory(rows[0]);
+    const earliest = new Map<string, { expiryDate: string; deadlineType: string }>();
+    try {
+      const stock = buildDistributionStock({ ...rows[0], stockMovements: rows[0].stockMovements ?? [] });
+      for (const lot of stock.lots) {
+        if (lot.quantity <= 0 || !lot.expiryDate) continue;
+        const known = earliest.get(lot.productId);
+        if (!known || lot.expiryDate < known.expiryDate) earliest.set(lot.productId, { expiryDate: lot.expiryDate, deadlineType: lot.deadlineType });
+      }
+    } catch { /* Totals stay available even if the per-date breakdown cannot be built. */ }
+    return items.map(item => ({ ...item, expiryDate: earliest.get(item.id)?.expiryDate ?? '', deadlineType: earliest.get(item.id)?.deadlineType ?? '' }));
   }
   async function searchFoods(query: string, offset = 0): Promise<PublicFood[]> {
     const term = query.trim();

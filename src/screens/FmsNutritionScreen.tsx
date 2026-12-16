@@ -182,7 +182,6 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
           contentContainerStyle={styles.list} ListEmptyComponent={<Text testID="fms-products-empty" style={styles.body}>{key ? '검색 결과가 없습니다.' : section === 'browse' ? '등록된 영양정보가 없습니다.' : !products.length ? '등록된 물품이 없습니다. FMS에서 물품을 등록한 뒤 새로고침해 주세요.' : listMode === 'mixed' ? '등록에서 제외한 물품이 없습니다.' : '현재 등록 대상 물품이 없습니다. 등록 제외 목록에서 변경할 수 있습니다.'}</Text>}
           renderItem={({ item, index }) => section === 'browse' ? <Pressable testID={`registered-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 영양정보 조회`} onPress={() => setViewing(`${item.workspaceUserId}:${item.id}`)} style={styles.product}>
             <Text style={styles.name}>{item.name}</Text>
-            <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
             {(() => { const saved = readRegisteredNutrition(item.nutrition); return saved ? <>
               <Text style={styles.body}>{registeredBasisLabel(saved)}</Text>
               <Text style={styles.note}>{registrationKind(saved)} · {registeredDateLabel(saved.savedAt)}</Text>
@@ -196,7 +195,6 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
             {listMode === 'mixed' ? <>
               <View testID={`fms-product-excluded-${item.id}`} style={styles.productInfo}>
                 <Text style={styles.name}>{item.name}</Text>
-                <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
                 <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
                 <Text style={styles.note}>영양정보 등록 제외</Text>
               </View>
@@ -209,7 +207,6 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
                 disabled={!!savingId} onPress={() => open(item)} style={[styles.productInfo, styles.productDetails]}>
                 <Text testID={`fms-product-status-${item.id}`} style={[styles.status, hasRegisteredNutrition(item) ? styles.statusDone : styles.statusOpen]}>{registrationStatus(item)}</Text>
                 <Text style={styles.name}>{item.name}</Text>
-                <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
                 <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
               </Pressable>
               <View style={styles.productActions}>

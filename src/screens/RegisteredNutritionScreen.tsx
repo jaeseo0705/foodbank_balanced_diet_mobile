@@ -33,7 +33,6 @@ export function RegisteredNutritionScreen({ food, onBack, onSaved, onRestart, st
         </View>
         {(!editing || saved?.origin === 'manual') && <View style={styles.product}>
           <Text style={styles.name}>{food.name}</Text>
-          <Text style={styles.body}>바코드 {food.barcode || '없음'}</Text>
         </View>}
         {!saved ? <Text testID="registered-nutrition-invalid" accessibilityRole="alert" style={styles.body}>저장된 영양정보 형식을 확인하지 못했습니다. 새로고침한 뒤 다시 확인해 주세요.</Text> : editing && result ? (
           <>

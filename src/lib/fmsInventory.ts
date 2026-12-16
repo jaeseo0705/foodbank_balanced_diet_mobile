@@ -1,7 +1,9 @@
 export const inventoryCollections = ['products', 'donations', 'provisions', 'disposals', 'transfers', 'adjustments', 'splits', 'sets'] as const;
 export type InventoryCollection = typeof inventoryCollections[number];
 type Row = Record<string, any>;
-export type InventoryItem = { id: string; name: string; barcode: string; category: string; unit: string; quantity: number };
+export type InventoryItem = { id: string; name: string; barcode: string; category: string; unit: string; quantity: number;
+  // 남아 있는 재고 중 가장 빠른 기한(재고 현황 정렬·표시용)
+  expiryDate?: string; deadlineType?: string };
 
 // Keep quantities consistent with FMS store.stock()/inventory(). Receipts are
 // acknowledgements, not additional stock; storage-location moves do not change totals.
