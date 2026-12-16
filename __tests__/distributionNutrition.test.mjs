@@ -60,3 +60,8 @@ test('waste is removed only from products registered as whole', () => {
   assert.equal(fish({ state: 'prepared', wastePercent: '66.3' }).energyKcal, 1000);
   for (const invalid of [{ state: 'whole' }, { state: 'whole', wastePercent: '100' }, { state: 'whole', wastePercent: '0' }, { state: 'other', wastePercent: '10' }, 'whole']) assert.equal(fish(invalid).energyKcal, null);
 });
+test('"1 g 미만" and "5 mg 이하" count as 0 in totals; "이상" and a range without its sign stay unknown', () => {
+  const read = (operator, code = 'A009', amount = '1', unit = 'g') => nutritionPerFmsUnit(row({ nutrition: saved({ required: [value('A001', '200', 'kcal'), value(code, amount, unit, { state: 'bounded', operator })] }) }));
+  assert.equal(read('lt').proteinG, 0); assert.equal(read('lte', 'A002', '5', 'mg').sodiumMg, 0); assert.equal(read('lt', 'A007', '0.5').saturatedFatG, 0);
+  assert.equal(read('gte').proteinG, null); assert.equal(read(undefined).proteinG, null);
+});

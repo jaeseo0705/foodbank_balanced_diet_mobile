@@ -41,9 +41,12 @@ export function productNutrients(product: DistributionProduct): ProductNutrients
   if (!['label', 'fms_unit'].includes(String(valueBasis)) || (valueBasis === 'fms_unit' && saved.basis.type !== 'total_package'))
     return empty('basis', '저장된 영양정보의 함량 기준을 확인해 주세요.');
   const wanted = new Set<string>(planNutrients.map(item => item.code));
+  // "1 g 미만" or "5 mg 이하" is too little to count, so it is added as 0 rather than left out.
+  const lessThan = (item: Record<string, unknown>) => item.state === 'bounded' && (item.operator === 'lt' || item.operator === 'lte');
   const values = [...saved.required, ...(Array.isArray(saved.additional) ? saved.additional : [])].filter((item): item is NutritionValue =>
     object(item) && typeof item.code === 'string' && wanted.has(item.code) && typeof item.value === 'string' &&
-    numberText.test(item.value) && ['exact', 'explicit_zero'].includes(String(item.state)) && typeof item.unit === 'string');
+    numberText.test(item.value) && (['exact', 'explicit_zero'].includes(String(item.state)) || lessThan(item)) && typeof item.unit === 'string')
+    .map(item => lessThan(item) ? { ...item, value: '0', state: 'explicit_zero' as const, operator: undefined } : item);
   let normalized: NutritionValue[];
   try {
     // This also validates positive package amounts and compatible dimensions.
