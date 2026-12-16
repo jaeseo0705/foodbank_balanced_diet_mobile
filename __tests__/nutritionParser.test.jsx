@@ -114,3 +114,10 @@ test('kcal is always energy, whatever text was read in front of it', () => {
   expect(field(parseRows(['영양정보', '480 kJ 114 kcal', '나트륨 5 mg']), 'A001').needsReview).toBe(false);
   expect(field(parseRows(['영양정보', '114 kcal', '가식부 250 kcal', '나트륨 5 mg']), 'A001').reviewReasons.join()).toContain('250');
 });
+
+test('stray marks around a nutrient name are dropped, but a different nutrient is never shortened', () => {
+  const result = parseRows(['영양정보', '영 포화지방 0g', '트랜스지방 ) 0 g', '불포화 지방 3 g', '식물성 지방 2 g']);
+  expect(field(result, 'A007')).toMatchObject({ value: '0', needsReview: false });
+  expect(field(result, 'A006')).toMatchObject({ value: '0', needsReview: false });
+  expect(field(result, 'A005').value).toBeUndefined();
+});

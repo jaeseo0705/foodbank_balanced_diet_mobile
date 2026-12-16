@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, Tex
 import { colors, radius } from '../theme';
 import type { OcrLine } from '../lib/ocr.types';
 import type { NutritionLabelResult, NutritionValue } from '../lib/nutrition.types';
-import { describeNutritionBasis, orderNutritionValues } from '../lib/nutritionReview';
+import { describeNutritionBasis, insertInLabelOrder, orderNutritionValues } from '../lib/nutritionReview';
 import { makeManualNutrient } from '../lib/nutrientCatalog';
 import { NutrientPicker } from './NutrientPicker';
 import { QuantityInput, UnitPicker } from './QuantityInput';
@@ -18,8 +18,8 @@ function readBasis(text: string, original: NutritionLabelResult['basis']) {
 }
 const boundNames = { lt: '미만', lte: '이하', gt: '초과', gte: '이상' };
 
-function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChange, onRemove, onMoveUp, onMoveDown }: {
-  item: NutritionValue; operator?: NutritionValue['operator']; onOperatorChange: (operator: NutritionValue['operator']) => void; id: string; value: string; locked: boolean; onChange: (value: string) => void; onRemove?: () => void; onMoveUp?: () => void; onMoveDown?: () => void;
+function ValueRow({ item, id, value, locked, status, onConfirm, operator, onOperatorChange, onChange, onRemove, onMoveUp, onMoveDown }: {
+  status?: 'empty' | 'check'; onConfirm?: () => void; item: NutritionValue; operator?: NutritionValue['operator']; onOperatorChange: (operator: NutritionValue['operator']) => void; id: string; value: string; locked: boolean; onChange: (value: string) => void; onRemove?: () => void; onMoveUp?: () => void; onMoveDown?: () => void;
 }) {
   const uncertain = item.state === 'conflict' || item.alternatives.length > 0;
   const bound = operator ? boundNames[operator] : '';
@@ -28,10 +28,13 @@ function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChang
   return (
     <View testID={`nutrition-row-${item.code}`} style={styles.valueRow}>
       <View style={styles.valueLine}>
-        <Text style={styles.name}>{item.name}</Text>
+        <View style={styles.nameLine}>
+          <Text style={styles.nameText}>{item.name}</Text>
+          {status && <Text testID={`nutrition-status-${item.code}`} style={styles.statusTag}>{status === 'empty' ? '입력 필요' : '확인 필요'}</Text>}
+        </View>
         <QuantityInput testID={id} accessibilityLabel={`${item.name} 함량`} value={value}
           editable={!locked} onChangeText={onChange}
-          placeholderTextColor={colors.placeholder} style={[styles.input, locked && styles.inputLocked]} />
+          placeholderTextColor={colors.placeholder} style={[styles.input, locked && styles.inputLocked, status && styles.inputAttention]} />
         <Text style={styles.unit}>{unit}</Text>
         {(item.operator || operator) && <Pressable accessibilityRole="button" accessibilityLabel={`${item.name} 범위 수정`} disabled={locked}
           onPress={() => setEditingBound(true)} style={styles.bound}><Text style={styles.body}>{bound || '범위 없음'}</Text></Pressable>}
@@ -42,7 +45,11 @@ function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChang
         <Pressable testID={`remove-added-${item.code}`} accessibilityRole="button" accessibilityLabel={`${item.name} 추가 취소`} onPress={onRemove} style={styles.smallAction}><Text style={styles.removeText}>추가 취소</Text></Pressable>
       </View>}
       {item.printedValue && uncertain && <Text style={styles.hint}>읽은 값: {item.printedValue}</Text>}
-      {item.needsReview && !(item.state === 'not_detected' && value.trim()) && <Text style={styles.hint}>{item.reviewReasons.join(' · ') || '사진 확인 필요'}</Text>}
+      {status === 'empty' && item.state === 'not_detected' ? <Text style={styles.hint}>사진에서 읽지 못했습니다. 포장지를 보고 입력하고, 표시가 없으면 비워 두세요.</Text>
+        : status ? <Text style={styles.hint}>{item.reviewReasons.join(' · ') || '포장지와 같은지 확인해 주세요.'}</Text> : null}
+      {status === 'check' && onConfirm && <Pressable testID={`confirm-value-${item.code}`} accessibilityRole="button" accessibilityLabel={`${item.name} ${value} ${unit} 맞음`} onPress={onConfirm} style={styles.confirm}>
+        <Text style={styles.editText}>{value} {unit} 맞음</Text>
+      </Pressable>}
       {item.notices.map((notice, i) => <Text key={i} style={styles.hint}>{notice}</Text>)}
       {item.alternatives.map((choice, i) => (
         <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${item.name} ${choice.value} ${choice.unit} 선택`}
@@ -100,8 +107,8 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const unresolved = [...result.review.unmatched, ...result.review.ambiguous];
   const originalValues = orderNutritionValues(result, lines);
   const [valueDrafts, setValueDrafts] = useState<Record<string, string>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.state === 'conflict' || item.alternatives.length ? '' : item.value ?? ''])));
-  // Values that were read stay protected until 수정; a value the photo did not give can be typed or chosen right away.
-  const [openFields] = useState(() => new Set(originalValues.map(item => item.code ?? item.name).filter(key => !valueDrafts[key])));
+  // Clearly read values stay protected until 수정; missing or uncertain ones can be typed, chosen or confirmed right away.
+  const [openFields] = useState(() => new Set(originalValues.map(item => item.code ?? item.name).filter((key, i) => !valueDrafts[key] || originalValues[i].needsReview)));
   const isLocked = (item: NutritionValue) => valuesLocked && (isReference || !openFields.has(item.code ?? item.name));
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [rawTextOpen, setRawTextOpen] = useState(false);
@@ -115,11 +122,20 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [operatorDrafts, setOperatorDrafts] = useState<Record<string, NutritionValue['operator']>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.operator])));
-  async function register() {
+  const [checkOpen, setCheckOpen] = useState(false);
+  const openBasisAfterNotice = useRef(false);
+  async function register(confirmed = false) {
     if (savingRef.current) return;
     pendingSavedRevision.current = undefined;
+    if (entryMode === 'photo' && (!readBasis(basisText, result.basis) || !packageQuantity.trim())) {
+      openBasisAfterNotice.current = true;
+      setNoticeText('총 내용량과 영양정보 기준을 확인해야 등록할 수 있습니다. 확인을 누르면 입력 창이 열립니다.'); setRegistrationNotice(true); return;
+    }
+    // Never stop at a value the user already sees on screen: ask once, then save what is shown.
+    if (!confirmed && (unchecked.length || blanks.length || !basisConfirmed)) { setCheckOpen(true); return; }
+    const { normalized, normalizationError } = confirmed ? prepare(true) : prepared;
     if (!normalized || normalizationError) { setNoticeText(normalizationError || '총 내용량과 원본 기준량을 확인해 주세요.'); setRegistrationNotice(true); return; }
-    if (!basisConfirmed) { setNoticeText('영양정보 수정에서 사용할 원본 기준과 기준량을 확인해 주세요.'); setRegistrationNotice(true); return; }
+    if (confirmed) setBasisConfirmed(true);
     if (!food || !client) { setNoticeText('저장할 FMS 물품을 먼저 선택해 주세요.'); setRegistrationNotice(true); return; }
     savingRef.current = true; setSaving(true);
     try {
@@ -150,27 +166,41 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     const revision = pendingSavedRevision.current;
     pendingSavedRevision.current = undefined;
     if (revision !== undefined) onSaved?.(revision);
+    if (openBasisAfterNotice.current) { openBasisAfterNotice.current = false; editBasis(); }
   }
   const [rowOrder, setRowOrder] = useState(() => originalValues.map(item => item.code));
   const values = [...originalValues, ...manualValues].sort((a, b) => rowOrder.indexOf(a.code) - rowOrder.indexOf(b.code));
-  let normalized: NormalizedNutrition | undefined, normalizationError = '';
-  const sourceValues = values.map(item => {
-    const text = (valueDrafts[item.code ?? item.name] ?? '').trim();
-    const operator = operatorDrafts[item.code ?? item.name];
-    const valueChanged = !!touched[item.code ?? item.name] || text !== (item.value ?? '');
-    return { ...item, operator, value: text || undefined,
-      ...(valueChanged && text ? { needsReview: false, reviewReasons: [], alternatives: [] } : {}),
-      state: text ? (operator ? 'bounded' : valueChanged || item.state === 'bounded' ? (/^0*(?:\.0*)?$/.test(text) ? 'explicit_zero' : 'exact') : item.state) : (item.state === 'exact' || item.state === 'explicit_zero' || item.state === 'bounded' ? 'not_detected' : item.state),
-    } as NutritionValue;
-  });
-  try {
-    const invalid = sourceValues.find(v => v.value !== undefined && !isNutritionNumber(v.value));
-    if (invalid) throw Error(`${invalid.name}의 숫자를 확인해 주세요.`);
-    if (!sourceValues.some(v => v.value !== undefined)) throw Error('저장할 영양정보를 입력해 주세요. 빈값을 0으로 채우지 않습니다.');
-    normalized = prepareNutritionRegistration({ package: { quantity: packageQuantity, unit: packageUnit }, basis: resolveNutritionBasis(basisText, result.basis),
-      required: sourceValues.filter(v => result.required.some(r => r.code === v.code)),
-      additional: sourceValues.filter(v => !result.required.some(r => r.code === v.code)) }, entryMode, packageStatus);
-  } catch (error) { normalizationError = error instanceof Error ? error.message : '내용량과 원본 기준을 확인해 주세요.'; }
+  const keyOf = (item: NutritionValue) => item.code ?? item.name;
+  const draftOf = (item: NutritionValue) => (valueDrafts[keyOf(item)] ?? '').trim();
+  const isChanged = (item: NutritionValue) => !!touched[keyOf(item)] || draftOf(item) !== (item.value ?? '');
+  const statusOf = (item: NutritionValue): 'empty' | 'check' | undefined => entryMode !== 'photo' ? undefined
+    : !draftOf(item) ? 'empty' : item.needsReview && !isChanged(item) ? 'check' : undefined;
+  const confirmValue = (item: NutritionValue) => setTouched(previous => ({ ...previous, [keyOf(item)]: true }));
+  // Editing a saved record does not ask again about fields that were left empty on purpose.
+  const unchecked = values.filter(item => statusOf(item) === 'check'), blanks = initialRegistration ? [] : values.filter(item => statusOf(item) === 'empty');
+  function prepare(confirmAll = false): { normalized?: NormalizedNutrition; normalizationError: string } {
+    let normalized: NormalizedNutrition | undefined, normalizationError = '';
+    const sourceValues = values.map(item => {
+      const text = (valueDrafts[item.code ?? item.name] ?? '').trim();
+      const operator = operatorDrafts[item.code ?? item.name];
+      const valueChanged = isChanged(item) || (confirmAll && !!text && item.needsReview);
+      return { ...item, operator, value: text || undefined,
+        ...(valueChanged && text ? { needsReview: false, reviewReasons: [], alternatives: [] } : {}),
+        state: text ? (operator ? 'bounded' : valueChanged || item.state === 'bounded' ? (/^0*(?:\.0*)?$/.test(text) ? 'explicit_zero' : 'exact') : item.state) : (item.state === 'exact' || item.state === 'explicit_zero' || item.state === 'bounded' ? 'not_detected' : item.state),
+      } as NutritionValue;
+    });
+    try {
+      const invalid = sourceValues.find(v => v.value !== undefined && !isNutritionNumber(v.value));
+      if (invalid) throw Error(`${invalid.name}의 숫자를 확인해 주세요.`);
+      if (!sourceValues.some(v => v.value !== undefined)) throw Error('저장할 영양정보를 입력해 주세요. 빈값을 0으로 채우지 않습니다.');
+      normalized = prepareNutritionRegistration({ package: { quantity: packageQuantity, unit: packageUnit }, basis: resolveNutritionBasis(basisText, result.basis),
+        required: sourceValues.filter(v => result.required.some(r => r.code === v.code)),
+        additional: sourceValues.filter(v => !result.required.some(r => r.code === v.code)) }, entryMode, packageStatus);
+    } catch (error) { normalizationError = error instanceof Error ? error.message : '내용량과 원본 기준을 확인해 주세요.'; }
+    return { normalized, normalizationError };
+  }
+  // Uncertain values are marked on their own rows, so this line reports only other problems.
+  const prepared = prepare(), normalizationError = prepare(true).normalizationError;
   function moveNutrient(code: string | undefined, delta: number) {
     setRowOrder(previous => {
       const next = [...previous], index = next.indexOf(code), target = index + delta;
@@ -189,7 +219,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     const item = makeManualNutrient(code);
     if (!item || originalValues.some(value => value.code === code)) return;
     setManualValues(previous => previous.some(value => value.code === code) ? previous : [...previous, item]);
-    setRowOrder(previous => previous.includes(code) ? previous : [...previous, code]);
+    setRowOrder(previous => previous.includes(code) ? previous : insertInLabelOrder(previous, code));
     setValueDrafts(previous => ({ ...previous, [code]: '' }));
     setEditingValues(true);
     setPickerOpen(false);
@@ -263,7 +293,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
         {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
         {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
-        {(isReference ? [...result.required, ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)}
+        {(isReference ? [...result.required, ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)} status={statusOf(item)} onConfirm={() => confirmValue(item)}
           operator={operatorDrafts[item.code ?? item.name]} onOperatorChange={operator => setOperatorDrafts(previous => ({ ...previous, [item.code ?? item.name]: operator }))}
           onChange={value => { setTouched(previous => ({ ...previous, [item.code ?? item.name]: true })); setValueDrafts(previous => ({ ...previous, [item.code ?? item.name]: value })); }}
           onRemove={entryMode !== 'reference' && manualValues.some(value => value.code === item.code) ? () => removeNutrient(item.code) : undefined}
@@ -283,12 +313,13 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           </Pressable>
           {rawTextOpen && <Text testID="raw-ocr-text" selectable style={styles.hint}>{lines.map(line => line.text).join('\n')}</Text>}
         </View>}
-        {unresolved.length > 0 && <Text style={styles.subtitle}>성분명 확인 필요</Text>}
+        {unresolved.length > 0 && <><Text style={styles.subtitle}>이름을 알 수 없는 값</Text>
+          <Text style={styles.hint}>등록되지 않는 글자입니다. 필요한 영양성분이면 위의 ‘영양성분 추가’로 넣고, 아니면 그대로 두세요.</Text></>}
         {unresolved.map((item, i) => <Text key={i} style={styles.body}>{item.printedName ?? item.name} · {item.printedValue ?? '값 확인 필요'}</Text>)}
       </View>
       <View style={styles.registration}>
         <Pressable testID="register-nutrition" accessibilityRole="button" accessibilityLabel={initialRegistration ? '저장' : '등록'}
-          disabled={saving} onPress={register} style={({ pressed }) => [styles.register, pressed && { opacity: 0.8 }]}>
+          disabled={saving} onPress={() => register()} style={({ pressed }) => [styles.register, pressed && { opacity: 0.8 }]}>
           <Text style={styles.registerText}>{saving ? '저장 중…' : initialRegistration ? '저장' : '등록'}</Text>
         </Pressable>
         {onCancel && <Pressable testID="cancel-nutrition" accessibilityRole="button" accessibilityLabel="취소"
@@ -337,6 +368,24 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           </View>
         </View></KeyboardAvoidingView>
       </Modal>
+      <Modal visible={checkOpen} transparent animationType="fade" onRequestClose={() => setCheckOpen(false)}>
+        <View style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-check-dialog">
+          <Text accessibilityRole="header" style={styles.title}>등록 전 확인</Text>
+          {(unchecked.length > 0 || !basisConfirmed) && <View style={styles.checkGroup}>
+            <Text style={styles.body}>포장지와 같은지 확인해 주세요.</Text>
+            {!basisConfirmed && <Text style={styles.checkItem}>기준: {basisText}{packageQuantity ? ` (총 내용량 ${packageQuantity} ${packageUnit})` : ''}</Text>}
+            {unchecked.map(item => <Text key={keyOf(item)} style={styles.checkItem}>{item.name} {draftOf(item)} {item.unit}</Text>)}
+          </View>}
+          {blanks.length > 0 && <View style={styles.checkGroup}>
+            <Text style={styles.body}>비어 있는 항목은 0이 아니라 ‘미등록’으로 저장됩니다.</Text>
+            <Text style={styles.checkItem}>{blanks.map(item => item.name).join(', ')}</Text>
+          </View>}
+          <View style={styles.checkActions}>
+            <Pressable testID="nutrition-check-back" accessibilityRole="button" onPress={() => setCheckOpen(false)} style={styles.edit}><Text style={styles.editText}>돌아가서 고치기</Text></Pressable>
+            <Pressable testID="nutrition-check-register" accessibilityRole="button" onPress={() => { setCheckOpen(false); return register(true); }} style={styles.edit}><Text style={styles.editText}>이대로 등록</Text></Pressable>
+          </View>
+        </View></View>
+      </Modal>
       <Modal visible={registrationNotice} transparent animationType="fade" onRequestClose={closeRegistrationNotice}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-register-notice">
           <Text accessibilityRole="header" style={styles.title}>등록 안내</Text>
@@ -374,7 +423,14 @@ const styles = StyleSheet.create({
   valueRow: { borderTopWidth: 1, borderTopColor: colors.cardBorder, paddingTop: 14, paddingBottom: 4, gap: 6 },
   quantityLine: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'nowrap' },
   valueLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  name: { color: colors.text, fontSize: 17, fontWeight: '600', flexGrow: 1, flexBasis: 90 },
+  nameLine: { flexGrow: 1, flexBasis: 90, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  nameText: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  statusTag: { borderWidth: 1, borderColor: colors.ink, borderRadius: 4, paddingHorizontal: 8, color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '700' },
+  inputAttention: { borderColor: colors.ink, borderWidth: 1.5, backgroundColor: colors.background },
+  confirm: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, paddingHorizontal: 14 },
+  checkGroup: { gap: 4 },
+  checkItem: { color: colors.text, fontSize: 17, lineHeight: 26, fontWeight: '700' },
+  checkActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   input: { minWidth: 76, maxWidth: 130, minHeight: 46, padding: 10, color: colors.text, fontSize: 18, borderColor: colors.inputBorder, borderWidth: 1, borderRadius: radius.control, backgroundColor: colors.background, textAlign: 'right' },
   inputLocked: { backgroundColor: 'transparent', borderColor: 'transparent' },
   unit: { color: colors.text, fontSize: 16, minWidth: 28 },

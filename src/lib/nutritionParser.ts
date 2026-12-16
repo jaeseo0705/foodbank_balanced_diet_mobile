@@ -27,6 +27,14 @@ function distance(a: string[], b: string[]) {
   a.forEach((x, i) => { const next = [i + 1]; b.forEach((y, j) => next.push(Math.min(previous[j + 1] + 1, next[j] + 1, previous[j] + (x === y ? 0 : 1)))); previous = next; });
   return previous[b.length];
 }
+/** Stray marks around a name, such as table lines read as ")" or a lone syllable: "영 포화지방", "트랜스지방 )". */
+function cleanName(name: string): string {
+  if (aliases.has(normalize(name))) return name;
+  const bare = name.replace(/^[^가-힣a-zα-ω0-9]+|[^가-힣a-zα-ω0-9)]+$/gi, '').replace(/^([^()]*)\)$/, '$1').trim();
+  if (aliases.has(normalize(bare))) return bare;
+  const rest = bare.replace(/^(?:[가-힣]\s+)+/, '');
+  return rest !== bare && aliases.has(normalize(rest)) ? rest : bare || name;
+}
 function matchName(name: string): { entry?: Entry; match: string; candidates: string[] } {
   const key = normalize(name), exact = aliases.get(key);
   const ambiguous = rules.ambiguous_terms.find(t => t.key === key);
@@ -208,6 +216,7 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
       if (m.index! < cursor) continue;
       let name = row.slice(cursor, m.index).replace(/^[\s:|·ㆍ-]+|[\s:|·ㆍ-]+$/g, ''); cursor = m.index! + m[0].length;
       if (kind === 'percent') { if (previous && !name) previous.referencePercent = dec(m.groups!.num); else if (name) review.leftoverText.push(name); continue; }
+      name = cleanName(name);
       if (pending) { if (!name) name = pending; else review.leftoverText.push(pending); pending = ''; }
       const g = m.groups!;
       // kcal and kJ measure only energy, so stray text in front of them is never a nutrient name.
@@ -218,8 +227,8 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
       const op = ({ '<': 'lt', '≤': 'lte', '>': 'gt', '≥': 'gte', 미만: 'lt', 이하: 'lte', 초과: 'gt', 이상: 'gte' } as Record<string, Value['operator']>)[g.pre ?? g.post];
       const value: Value = { ...(e ? blank(e) : { name, needsReview: true, reviewReasons: [], notices: [], alternatives: [] }), printedName: name, value: g.num ? dec(g.num) : undefined, unit: e ? canon(e.unit) : g.unit ? canon(g.unit) : undefined, printedUnit: g.unit ? canon(g.unit) : undefined, printedUnitQualifier: g.qual, printedValue: m[0].trim(), operator: op, state: kind === 'bare' ? 'ambiguous' : kind === 'nonnum' ? g.word === '미량' ? 'trace' : g.word === '없음' ? 'none_declared' : 'dash' : op ? 'bounded' : Number(dec(g.num)) === 0 ? 'explicit_zero' : 'exact', match: hit.match, candidates: hit.candidates, needsReview: hit.match !== 'exact' || kind === 'bare', reviewReasons: [] };
       if (!name) { if (value.printedUnit === 'kcal' || value.printedUnit === 'kJ') { value.code = 'A001'; value.name = '열량'; value.unit = 'kcal'; value.match = 'nameless_energy_unit'; value.needsReview = false; energies.push({ row: rowIndex, value }); } else review.leftoverText.push(m[0]); }
-      else { if (hit.match === 'suggested') value.reviewReasons.push(`'${name}' → '${value.name}' 표기 확인`); if (!e) value.reviewReasons.push(hit.match === 'ambiguous' ? '후보 중 성분 선택 필요' : '사전에 없는 성분: 목록에서 선택 필요'); if (kind === 'bare') {
-        value.reviewReasons.push('단위를 읽지 못함');
+      else { if (hit.match === 'suggested') value.reviewReasons.push(`이름이 ‘${name}’(으)로 읽힘`); if (!e) value.reviewReasons.push(hit.match === 'ambiguous' ? '후보 중 성분 선택 필요' : '사전에 없는 성분: 목록에서 선택 필요'); if (kind === 'bare') {
+        value.reviewReasons.push('단위가 읽히지 않음');
         const trimmed = value.value && value.unit === 'g' ? /^(\d+(?:\.\d+)?)9$/.exec(value.value)?.[1] : undefined;
         if (trimmed) { value.alternatives = [{ value: trimmed, unit: 'g', label: 'g를 9로 잘못 읽은 경우' }, { value: value.value!, unit: 'g', label: '숫자가 맞는 경우' }]; value.reviewReasons.push('사진을 보고 선택'); }
       } items.push(value); }

@@ -400,6 +400,9 @@ test('structured nutrition allows edits, keeps missing values empty, and clears 
   const client = createFmsClient.mock.results.at(-1).value;
   client.saveNutrition.mockRejectedValueOnce(new Error('저장 연결 실패'));
   await act(async () => { await byId('register-nutrition').props.onPress(); });
+  // Empty fields are named once before saving; they never block it.
+  expect(client.saveNutrition).not.toHaveBeenCalled();
+  await act(async () => { await byId('nutrition-check-register').props.onPress(); });
   expect(byId('nutrition-register-notice')).toBeDefined();
   expect(byId('nutrition-registration-message').props.children).toBe('저장 연결 실패');
   expect(renderer.root.findAllByProps({ visible: true }).length).toBeGreaterThan(0);

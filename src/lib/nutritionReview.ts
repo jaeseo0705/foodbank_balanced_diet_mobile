@@ -16,29 +16,25 @@ export function describeNutritionBasis(basis: NutritionBasis): string {
 
 const compact = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s·ㆍ:|]/g, '');
 
+// The printed order of a Korean nutrition label. Fiber belongs to carbohydrate, right after sugars.
+const labelOrder = ['A001', 'A002', 'A003', 'A004', 'D005', 'A005', 'A006', 'A007', 'A008', 'A009'];
+const labelRank = (code: string | undefined) => { const index = labelOrder.indexOf(code ?? ''); return index < 0 ? labelOrder.length : index; };
+
+/** Every nutrient keeps its usual place, read or not; vitamins, minerals and others follow in the order of the photo. */
 export function orderNutritionValues(result: NutritionLabelResult, lines: OcrLine[]): NutritionValue[] {
-  // Retain internal core/additional classification; presentation follows the photograph.
-  const rows = [...lines].sort((a, b) => {
-    const delta = a.bounds.y - b.bounds.y;
-    return Math.abs(delta) < Math.min(a.bounds.height, b.bounds.height) * 0.5
-      ? a.bounds.x - b.bounds.x : delta;
-  });
-  const all = [...result.required, ...result.additional];
-  const position = (item: NutritionValue) => {
-    // Energy leads every label, also when it was not read and has to be typed in.
-    if (item.code === 'A001') return -1;
-    const names = [item.printedName, item.name].filter((s): s is string => !!s && !s.includes('이름 없음')).map(compact);
-    for (let index = 0; index < rows.length; index++) {
-      const text = compact(rows[index].text);
-      const offsets = names.map(name => {
-        let offset = text.indexOf(name);
-        while (offset > 0 && /[가-힣a-z]/.test(text[offset - 1])) offset = text.indexOf(name, offset + 1);
-        return offset;
-      }).filter(offset => offset >= 0);
-      if (offsets.length) return index + Math.min(...offsets) / Math.max(1, text.length);
-    }
-    return Number.POSITIVE_INFINITY;
+  const text = [...lines].sort((a, b) => a.bounds.y - b.bounds.y || a.bounds.x - b.bounds.x).map(line => compact(line.text));
+  const printedAt = (item: NutritionValue) => {
+    const names = [item.printedName, item.name].filter((s): s is string => !!s).map(compact);
+    const index = text.findIndex(row => names.some(name => row.includes(name)));
+    return index < 0 ? text.length : index;
   };
-  return all.map((item, index) => ({ item, index, position: position(item) }))
-    .sort((a, b) => a.position - b.position || a.index - b.index).map(({ item }) => item);
+  return [...result.required, ...result.additional]
+    .map((item, index) => ({ item, index, rank: labelRank(item.code), at: printedAt(item) }))
+    .sort((a, b) => a.rank - b.rank || (a.rank === labelOrder.length ? a.at - b.at : 0) || a.index - b.index).map(({ item }) => item);
+}
+
+/** Where a nutrient added by hand goes: its usual place on the label, otherwise the end. */
+export function insertInLabelOrder(order: (string | undefined)[], code: string): (string | undefined)[] {
+  const rank = labelRank(code), at = rank === labelOrder.length ? -1 : order.findIndex(other => labelRank(other) > rank);
+  return at < 0 ? [...order, code] : [...order.slice(0, at), code, ...order.slice(at)];
 }

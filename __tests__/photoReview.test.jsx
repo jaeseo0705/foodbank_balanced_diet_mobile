@@ -1,6 +1,7 @@
 import React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { NutritionReview } from '../src/components/NutritionReview';
+import { FmsCloudContext } from '../src/context/FmsCloudContext';
 import { parseNutrition } from '../src/lib/nutritionParser';
 
 const lines = ['영양정보', '총 내용량 25 g', '나트륨 10 mg', '탄수화물 219'].map((text, i) => ({ text, confidence: 0.9, bounds: { x: 0.1, y: 0.1 + i * 0.05, width: 0.5, height: 0.02 } }));
@@ -42,4 +43,59 @@ test('a value the photo did not give can be typed right away while read values s
   await act(async () => { choice.props.onPress(); });
   expect(byId(tree, 'nutrition-value-A003').props.value).toBe('21');
   await act(async () => { tree.unmount(); });
+});
+
+describe('uncertain values never block registration', () => {
+  // As read from the jelly photo: the name is blurred and the unit is missing, but the number is right.
+  const jelly = ['영양정보', '총 내용량 45 g', '155 kcal', '나트륨 10 mg', '탄수화물 35 g', '당류 27 g', '지방 0 g', '트래스지방 ) 0', '콜레스테롤 0 mg', '단백질 4 g']
+    .map((text, i) => ({ text, confidence: 0.9, bounds: { x: 0.1, y: 0.1 + i * 0.05, width: 0.5, height: 0.02 } }));
+  const food = { id: 'p1', name: '젤리', unit: '개', workspaceUserId: 'u1' };
+  async function open(read = jelly) {
+    const client = { saveNutrition: jest.fn().mockResolvedValue(1) };
+    let tree;
+    await act(async () => { tree = TestRenderer.create(<FmsCloudContext.Provider value={client}><NutritionReview food={food} result={parseNutrition(read)} lines={read} /></FmsCloudContext.Provider>); });
+    return { tree, client, press: id => act(async () => { await byId(tree, id).props.onPress(); }) };
+  }
+  const saved = (client, code) => client.saveNutrition.mock.calls[0][1].required.find(v => v.code === code);
+
+  test('rows are marked in place and one tap confirms a correct value', async () => {
+    const { tree, client, press } = await open();
+    expect(byId(tree, 'nutrition-status-A006').props.children).toBe('확인 필요');
+    expect(byId(tree, 'nutrition-status-A007').props.children).toBe('입력 필요');
+    expect(byId(tree, 'nutrition-status-A005')).toBeUndefined();
+    expect(byId(tree, 'nutrition-value-A006').props.editable).toBe(true);
+    await press('confirm-value-A006');
+    expect(byId(tree, 'nutrition-status-A006')).toBeUndefined();
+    await act(async () => { byId(tree, 'nutrition-value-A007').props.onChangeText('0'); });
+    expect(byId(tree, 'nutrition-status-A007')).toBeUndefined();
+    // Only the basis is left to confirm: this package does not print '총 내용량당'.
+    await press('register-nutrition');
+    expect(client.saveNutrition).not.toHaveBeenCalled();
+    await press('nutrition-check-register');
+    expect(client.saveNutrition).toHaveBeenCalledTimes(1);
+    expect(saved(client, 'A006')).toMatchObject({ value: '0', state: 'explicit_zero', needsReview: false });
+    await act(async () => { tree.unmount(); });
+  });
+
+  test('pressing 등록 lists what is uncertain and can save it as shown', async () => {
+    const { tree, client, press } = await open();
+    await press('register-nutrition');
+    expect(client.saveNutrition).not.toHaveBeenCalled();
+    await press('nutrition-check-back');
+    await press('register-nutrition');
+    await press('nutrition-check-register');
+    expect(saved(client, 'A006')).toMatchObject({ value: '0', state: 'explicit_zero' });
+    expect(saved(client, 'A007').value).toBeUndefined();
+    await act(async () => { tree.unmount(); });
+  });
+
+  test('a missing basis opens the basis editor instead of only showing a message', async () => {
+    const { tree, client, press } = await open(jelly.filter(l => !/총 내용량|kcal/.test(l.text)));
+    expect(byId(tree, 'nutrition-basis-editor')).toBeUndefined();
+    await press('register-nutrition');
+    await press('nutrition-register-close');
+    expect(byId(tree, 'nutrition-basis-editor')).toBeDefined();
+    expect(client.saveNutrition).not.toHaveBeenCalled();
+    await act(async () => { tree.unmount(); });
+  });
 });
