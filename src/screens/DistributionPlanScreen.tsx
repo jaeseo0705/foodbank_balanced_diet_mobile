@@ -142,7 +142,7 @@ export function DistributionPlanScreen({ plan, plans, onClose }: { plan?: Distri
         </View>)}
       </View>}
       <View style={styles.pair}>
-        {(!items.length || !!recommended) && <Secondary testID="plan-recommend" label={items.length ? '추천 조건 변경' : '추천받기'} disabled={busy} onPress={() => { setError(''); setView('conditions'); }} />}
+        {(!items.length || !!recommended) && <Secondary testID="plan-recommend" label={items.length ? '추천 조건 변경' : '추천'} disabled={busy} onPress={() => { setError(''); setView('conditions'); }} />}
         <Secondary testID="plan-add" label="물품 추가" disabled={busy || items.length >= MAX_PLAN_ITEMS} onPress={() => setView('add')} />
       </View>
       {!!recommended && fewer && <Text testID="plan-fewer" style={styles.note}>같은 분류는 2개까지만 추천해 목표보다 적습니다.</Text>}

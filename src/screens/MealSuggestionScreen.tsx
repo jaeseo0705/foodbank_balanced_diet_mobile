@@ -32,9 +32,9 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
     catch (reason) { if (active.current) setError(message(reason)); }
     finally { if (active.current) setBusy(false); }
   }
-  const bottom = !outgoing ? null : result ? <Secondary testID="meal-suggest-again" label="다시 추천 받기" disabled={busy} onPress={() => { void suggest(); }} />
+  const bottom = !outgoing ? null : result ? <Secondary testID="meal-suggest-again" label="다시 추천" disabled={busy} onPress={() => { void suggest(); }} />
     : <>{!!error && <Text testID="meal-suggest-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}
-      <Primary testID="meal-suggest" label={busy ? '식단을 만드는 중… (최대 1분)' : '이 내용으로 식단 추천 받기'} disabled={busy} onPress={() => { void suggest(); }} /></>;
+      <Primary testID="meal-suggest" label={busy ? '식단을 만드는 중… (최대 1분)' : '이 내용으로 식단 추천'} disabled={busy} onPress={() => { void suggest(); }} /></>;
   return <Frame title="식단 추천" onBack={() => { if (!busy) onBack(); }} testID="meal-suggestion-screen" bottom={bottom}>
     {!outgoing ? <StockStatus error={loadError} onRetry={() => { void preview(); }} /> :
     <ScrollView contentContainerStyle={shared.scroll}>

@@ -65,7 +65,7 @@ export function ReceivedItemsScreen({ plan, recipient, saved, onClose }: { plan:
     right={confirmed && <Pressable testID="received-delete" accessibilityRole="button" accessibilityLabel="받은 물품 확인 삭제" disabled={busy} onPress={() => setDialog('delete')} style={[shared.headerButton, shared.right]}><Text style={[shared.link, shared.danger]}>삭제</Text></Pressable>}
     bottom={<>{!!error && <Text testID="received-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}{confirmed && !dirty
       // Checked and saved: the next step is the meal suggestion.
-      ? <Primary testID="received-suggest" label={stock ? '식단 추천 받기' : '물품 정보 불러오는 중…'} disabled={busy || !stock} onPress={() => setView({ name: 'suggest' })} />
+      ? <Primary testID="received-suggest" label={stock ? '식단 추천' : '물품 정보 불러오는 중…'} disabled={busy || !stock} onPress={() => setView({ name: 'suggest' })} />
       : <Primary testID="received-confirm" label={busy ? '저장 중…' : '확인 완료'} disabled={busy || !items.length} onPress={() => { void save(); }} />}</>}>
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={shared.scroll}>
       <View><Text style={styles.person}>{recipient.name}</Text><Text style={shared.body}>{planDay(plan.date)} 배분안</Text></View>
