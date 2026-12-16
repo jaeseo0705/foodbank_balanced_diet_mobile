@@ -101,7 +101,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const missingPreparation = isReference && !!referenceBasis && !!referenceDetails.wastePercent && !preparation;
   const [question, setQuestion] = useState<'package' | 'preparation' | undefined>(missingPackage ? 'package' : missingPreparation ? 'preparation' : undefined);
   const [packageQuantity, setPackageQuantity] = useState(fixedPackage?.quantity ?? result.package?.quantity ?? (result.basis.type === 'total_package' ? result.basis.quantity : '') ?? '');
-  const [packageUnit, setPackageUnit] = useState(fixedPackage?.unit ?? result.package?.unit ?? (result.basis.type === 'total_package' ? result.basis.unit : '') ?? 'g');
+  const [packageUnit, setPackageUnit] = useState(fixedPackage?.unit ?? result.package?.unit ?? (result.basis.unit || 'g'));
   const [editingBasis, setEditingBasis] = useState(false);
   const [draftBasis, setDraftBasis] = useState(basisText);
   const [draftQuantity, setDraftQuantity] = useState(packageQuantity);

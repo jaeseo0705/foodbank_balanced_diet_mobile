@@ -45,3 +45,17 @@ test('a misread letter in 총 내용량 loses neither the total content nor the 
   }
   assert.ok(content / count > 0.95, `content ${content}`); assert.ok(basis / count > 0.95, `basis ${basis}`); assert.equal(wrong, 0);
 });
+test('vitamins and minerals are read in every layout, and a printed one never disappears', () => {
+  for (const layout of [undefined, 'columns']) for (const [bad, least] of [[0, 0.98], [0.08, 0.8]]) {
+    let all = 0, right = 0, wrong = 0, gone = 0;
+    for (let i = 0; i < 120; i++) {
+      const { lines, truth, order } = label(rng(36 * 100003 + i * 7919 + 1), { layout, vitamins: true, bad, miss: 0 }), result = parseNutrition(lines);
+      for (const code of order.filter(c => !c.startsWith('A'))) {
+        const v = result.additional.find(v => v.code === code); all++;
+        if (!v) gone++; else if (Number(v.value) === truth[code]) right++; else if (v.value !== undefined && !v.needsReview) wrong++;
+      }
+    }
+    const seen = JSON.stringify({ layout, bad, all, right, wrong, gone });
+    assert.ok(right / all > least, seen); assert.ok(wrong / all < 0.005, seen); if (!bad) assert.equal(gone, 0, seen);
+  }
+});

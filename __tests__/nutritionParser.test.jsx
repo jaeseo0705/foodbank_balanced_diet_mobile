@@ -1,3 +1,4 @@
+import { orderNutritionValues } from '../src/lib/nutritionReview';
 import { parseNutrition } from '../src/lib/nutritionParser';
 import { nutritionRegex } from '../src/lib/nutritionRegex';
 import photos from './fixtures/nutritionLabelPhotos.json';
@@ -63,16 +64,17 @@ const expectedPhotos = {
   threeColumnJelly: { A001: '155', A002: '10', A003: '35', A004: '27', A005: '0', A006: '0', A007: '0', A008: '0', A009: '4' },
   chestnutMisreadTitle: { A001: '114', A002: '0', A003: '25', A004: '7', A005: '0.5', A006: '0', A007: '0.1', A008: '0', A009: '2' },
   dumplingPer100g: { A001: '250', A002: '520', A003: '18', A004: '3', A005: '17', A006: '0', A007: '6', A008: '25', A009: '6' },
+  canVitaminsTwoTables: { A001: '200', A002: '180', A003: '30', A004: '1', A005: '6', A006: '0', A007: '2', A008: '0', A009: '8' },
   porkTwoColumnsSideHeader: { A001: '1235', A002: '4520', A003: '123', A004: '53', A005: '33', A006: '0', A007: '10', A008: '245', A009: '111' },
   riceChipBesideProductPanel: { A001: '117', A002: '0', A003: '21', A004: '2', A005: '4', A006: '0', A007: '0.5', A008: '0', A009: '0' },
 };
 test.each(Object.keys(expectedPhotos))('photo layout keeps every number beside its own nutrient: %s', name => {
   const result = parseNutrition(photoLines(photos[name]));
   expect(coreValues(result)).toEqual(expectedPhotos[name]);
-  expect(result.basis.type).toBe(name === 'dumplingPer100g' ? 'per_quantity' : 'total_package');
+  expect(result.basis.type).toBe({ dumplingPer100g: 'per_quantity', canVitaminsTwoTables: 'per_unit' }[name] ?? 'total_package');
   expect(result.review.tilted).toBeUndefined();
   // Addresses, phone numbers and other panels do not show up as nutrients to confirm.
-  expect([...result.review.unmatched, ...result.review.ambiguous]).toEqual([]);
+  expect([...result.review.unmatched, ...result.review.ambiguous].filter(v => v.printedName !== 'L-카르니틴')).toEqual([]);
 });
 
 test('the footnote is never mistaken for the title when the title was not read', () => {
@@ -169,4 +171,34 @@ test('a total content without a readable unit is kept but has to be confirmed', 
 test('energy stated for the whole package never turns a per-100g table into a whole-package one', () => {
   const result = parseRows(['내용량 2,100 g (5,250 kcal)', '영양정보', '총 내용량 2,100 g', '100 g당 250 kcal', '나트륨 520 mg 26 %']);
   expect(result.basis).toMatchObject({ type: 'per_quantity', quantity: '100' });
+});
+
+const canExtras = { D005: '3', C001: '140', B005: '0.36', B006: '0.42', B007: '0.45', B008: '2.4', B009: '30', C004: '2', C007: '5.5', C016: '14', B012: '1', B001: '3', B010: '84', B004: '6',
+  F013: '140', F010: '140', F012: '308.5', F002: '22', F007: '1.7', F011: '1.8', F001: '0.12', F003: '0.6', F009: '45', F006: '8.25', F014: '4.5', F004: '3.75', B011: '60', G016: '25' };
+const extrasOf = change => {
+  const result = parseNutrition(photoLines(photos.canVitaminsTwoTables).map(l => ({ ...l, text: change(l.text) })).filter(l => l.text));
+  return { result, values: Object.fromEntries(result.additional.map(v => [v.code, v.value])), asked: result.additional.filter(v => v.needsReview).map(v => v.code) };
+};
+test('every vitamin and mineral is read, including names that end in a letter or digit', () => {
+  const { result, values, asked } = extrasOf(t => t);
+  expect(values).toEqual(canExtras); expect(asked).toEqual([]);
+  expect(result.basis).toMatchObject({ type: 'per_unit', count: '1', countUnit: '캔', quantity: '200', unit: 'mL', needsReview: false, printedText: '1캔(200mL)당' });
+  expect(result.review.unmatched.map(v => v.printedName)).toEqual(['L-카르니틴']);
+});
+test.each([['ug'], ['pg'], ['xx']])('μg read as %s does not lose the nutrient', unit => {
+  const { values, asked } = extrasOf(t => t.replace('μg', unit)); expect(values).toEqual(canExtras); expect(asked).toEqual([]);
+});
+test('a lost decimal point is put back from the percentage and has to be confirmed', () => {
+  const { values, asked } = extrasOf(t => t === '1.8mg' ? '18mg' : t); expect(values).toEqual(canExtras); expect(asked).toEqual(['F011']);
+  const alone = parseRows(['영양정보', '총 내용량 100 g', '총 내용량당', '나트륨 5 mg', '구리 012 mg', '아연 51 mg']);
+  expect(alone.additional.map(v => [v.code, v.value, v.needsReview])).toEqual([['F001', '0.12', true], ['F007', '51', true]]);
+});
+test('a misread subscript is settled by the percentage; a name without an amount stays as an empty row', () => {
+  const named = extrasOf(t => t.replace(/B1$/, 'B,').replace(/B6$/, 'Bs')); expect(named.values).toEqual(canExtras); expect(named.asked.sort()).toEqual(['B005', 'B007']);
+  const lost = extrasOf(t => /DFE|^6μg/.test(t) ? '' : t); expect(lost.values).toEqual({ ...canExtras, B010: undefined, B004: undefined }); expect(lost.asked.sort()).toEqual(['B004', 'B010']);
+});
+test('two side-by-side tables are listed one after the other', () => {
+  const lines = photoLines(photos.canVitaminsTwoTables), codes = orderNutritionValues(parseNutrition(lines), lines).map(v => v.code);
+  const kept = lines.filter(l => l.text !== '6μg'); expect(orderNutritionValues(parseNutrition(kept), kept).map(v => v.code)).toEqual(codes);
+  expect(codes.slice(10)).toEqual(Object.keys(canExtras).filter(code => code !== 'D005'));
 });

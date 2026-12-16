@@ -136,6 +136,7 @@ function prepareReference(input: NutritionInput, status: PackageStatus): Normali
 // Both labels and public DB references are registered with the basis they were printed with.
 export function prepareNutritionRegistration(input: NutritionInput, origin: 'photo' | 'manual' | 'reference', packageStatus: PackageStatus = 'entered'): NormalizedNutrition & { valueBasis: 'label'; packageStatus?: PackageStatus } {
   if (origin === 'reference') return prepareReference(input, packageStatus);
+  if (!input.package.quantity.trim()) throw Error('총 내용량을 입력해 주세요.');
   positive(input.package.quantity);
   const unit = canonicalQuantityUnit(input.package.unit);
   if (!unit || unit.length > 20) throw Error('총 내용량의 단위를 확인해 주세요.');

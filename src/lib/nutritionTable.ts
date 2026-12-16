@@ -4,10 +4,23 @@ import type { OcrLine } from './ocr.types';
 // for the whole photo: sodium and cholesterol are printed in mg and the others in g, the printed % must agree
 // with the amount, rows keep their order, and the drift between neighbouring rows changes only gradually.
 
-/** Daily reference values of Korean labels (the 100 % amounts), in each nutrient's own unit. */
+/** Daily reference values of Korean labels (the 100 % amounts), in each nutrient's own unit:
+ * 식품등의 표시기준 1일 영양성분 기준치. Every pair of amount and percentage on a real label was checked against these. */
 const dailyValues: Record<string, number> = { A002: 2000, A003: 324, A004: 100, A005: 54, A007: 15, A008: 300, A009: 55, D005: 25 };
+const vitaminAndMineralValues: Record<string, number> = {
+  B001: 15, B004: 30, B005: 1.2, B006: 1.4, B007: 1.5, B008: 2.4, B009: 100, B010: 400, B012: 5, C001: 700, C004: 10, C007: 11, C016: 70,
+  F001: 0.8, F002: 315, F003: 3, F004: 25, F006: 55, F007: 8.5, F009: 150, F010: 700, F011: 12, F012: 3500, F013: 700, F014: 30,
+};
+/** More than twice a day's vitamins or minerals: normal for a supplement, but also what a lost decimal point looks like. */
+export const exceedsTwoDays = (code: string | undefined, value: number) => value > 2 * (vitaminAndMineralValues[code ?? ''] ?? Infinity);
 /** Whether a printed percentage fits an amount, allowing for the rounding of both. undefined: cannot tell. */
 export function agreesWithPercent(code: string | undefined, value: number, percent: number): boolean | undefined {
+  const other = vitaminAndMineralValues[code ?? ''];
+  if (other && Number.isFinite(value) && Number.isFinite(percent)) {
+    // Vitamins and minerals are printed with as many decimals as they need, so the last printed digit is what was rounded.
+    const step = 10 ** -(String(value).split('.')[1]?.length ?? 0) / 2;
+    return Math.abs(percent - value / other * 100) <= 1 + Math.min(step / other * 100, percent * 0.2 + 1);
+  }
   const daily = dailyValues[code ?? ''];
   if (!daily || !Number.isFinite(value) || !Number.isFinite(percent)) return undefined;
   const rounding = (value >= 5 ? 0.5 : 0.05) * (daily >= 300 && code !== 'A003' ? 5 : 1);
@@ -19,10 +32,12 @@ type Amount = { line: OcrLine; value: number; unit?: string; percent?: number };
 /** unsure: the row above or below lost its name or amount and nothing confirms that this one belongs here. */
 export type TableRow = { name: TableName; amount: OcrLine; percent?: OcrLine; unsure?: boolean };
 const number = '(\\d[\\d.,]*|[Oo](?=\\s*(?:m?g|%|$)))';
-const amountPattern = new RegExp(`^[<>≤≥]?\\s*${number}\\s*(kcal|kj|mg|㎎|μg|µg|㎍|g)?\\s*(?:미만|이하|초과|이상)?(?:\\s*\\(?\\s*${number}\\s*%\\s*\\)?)?$`, 'i');
+const amountPattern = new RegExp(`^[<>≤≥]?\\s*${number}\\s*(kcal|kj|mg|㎎|μg|µg|㎍|g|(?!ml|kg|iu)[a-zμ]{1,3}(?![a-z]))?(?:\\s*(?:RAE|RE|DFE|NE|[αa]-?\\s*TE)(?![a-z]))?\\s*(?:미만|이하|초과|이상)?(?:\\s*\\(?\\s*${number}\\s*%\\s*\\)?)?$`, 'i');
 const percentPattern = new RegExp(`^\\(?\\s*${number}\\s*%\\s*\\)?$`);
 const toNumber = (s: string) => Number(s.replace(/[Oo]/g, '0').replace(/,/g, ''));
-const unitOf = (s: string | undefined) => s ? ({ '㎎': 'mg', 'µg': 'μg', '㎍': 'μg' } as Record<string, string>)[s.toLowerCase()] ?? s.toLowerCase() : undefined;
+const known = new Set(['kcal', 'kj', 'mg', 'μg', 'g']);
+const unitOf = (s: string | undefined) => { const unit = spelledUnit(s); return unit && known.has(unit) ? unit : undefined; };
+const spelledUnit = (s: string | undefined) => s ? ({ '㎎': 'mg', 'µg': 'μg', '㎍': 'μg' } as Record<string, string>)[s.toLowerCase()] ?? s.toLowerCase() : undefined;
 export const isPercent = (text: string) => percentPattern.test(text.normalize('NFKC').trim());
 export function readAmount(line: OcrLine): Amount | undefined {
   const text = line.text.normalize('NFKC').trim();

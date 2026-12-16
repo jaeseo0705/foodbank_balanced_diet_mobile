@@ -35,6 +35,8 @@ export function nutritionRegex(source: string, flags = 'gi'): RegExp {
     while ((match = nativeExec(text))) {
       if (boundary && !boundary(text[match.index - 1] ?? '')) {
         if (!re.global) return null;
+        // Like a real lookbehind, try again from the next character: "비타민A 30 mg" still holds "30 mg".
+        re.lastIndex = match.index + 1;
         continue;
       }
       match.groups = {};

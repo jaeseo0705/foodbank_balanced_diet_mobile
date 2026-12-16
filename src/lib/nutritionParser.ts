@@ -1,6 +1,6 @@
 import rules from '../data/korean_nutrition_rules_v1.json';
 import { nutritionRegex } from './nutritionRegex';
-import { agreesWithPercent, pairTable, percentsBeside, readAmount, type TableRow } from './nutritionTable';
+import { agreesWithPercent, exceedsTwoDays, pairTable, percentsBeside, readAmount, type TableRow } from './nutritionTable';
 import type { OcrLine } from './ocr.types';
 import type { NutritionBasis, NutritionLabelResult, NutritionValue } from './nutrition.types';
 
@@ -34,6 +34,8 @@ function repairTotal(text: string): string {
   return text.normalize('NFKC').replace(/([가-힣])\s*([가-힣])\s*([가-힣])\s*([가-힣])(?=\s*(?:당(?![가-힣])|[\d(:]|$))/g, (all: string, a: string, b: string, c: string, d: string) =>
     all.replace(/\s/g, '') !== '총내용량' && distance(jamo(a), jamo('총')) <= 1 && distance(jamo(b + c + d), jamo('내용량')) <= 2 ? '총 내용량' : all);
 }
+/** μ is seldom read as μ: "6 ug", "6 pg", "6 μ9". No Korean label uses the units those letters would mean. */
+const repairMicro = (text: string) => text.normalize('NFKC').replace(/(\d\s*)[uμцpyj]\s?[gq9](?![a-z0-9])/gi, '$1μg').replace(/([a-zμ]\s*)[a@]\s?-\s?TE(?![a-z])/gi, '$1α-TE');
 /** Two table columns printed close together can be read as one box: "226% 지방". Cut it before the second name. */
 function splitColumns(line: OcrLine): OcrLine[] {
   const cut = findSecondName(line.text);
@@ -76,11 +78,14 @@ function blank(e: Entry): Value {
   return { code: e.code, name: e.name_ko, unit: canon(e.unit), unitQualifier: e.unit_qualifier ?? undefined, state: 'not_detected', needsReview: true, reviewReasons: ['사진에서 찾지 못함(미표시인지 인식 실패인지 확인)'], notices: [], alternatives: [] };
 }
 // "1일 영양성분 기준치에 대한 비율" is a column heading or footnote, never the table title.
+// A name may end in digits (비타민 B12), so the whole text is compared before it is cut at a number.
+const isNutrientName = (text: string) => matchName(cleanName(text.normalize('NFKC'))).entry !== undefined;
 const hasTitle = (s: string) => title.test(s.replace(/(?:1\s*일\s*)?영\s*양\s*성\s*분\s*기\s*준\s*치|1\s*일\s*영\s*양\s*성\s*분/g, ' '));
-const pureAmount = /^[<>≤≥]?\s*[\dOo][\dOo.,]*\s*(?:kcal|kj|mg|ml|μg|µg|㎍|㎎|㎉|㎖|g|%)(?:\s*(?:미만|이하|초과|이상))?$/i;
+const pureAmount = /^[<>≤≥]?\s*[\dOo][\dOo.,]*\s*(?:kcal|kj|mg|ml|μg|µg|㎍|㎎|㎉|㎖|g|%)(?:\s*(?:RAE|RE|DFE|NE|α-TE))?(?:\s*(?:미만|이하|초과|이상))?$/i;
 /** A nutrient name standing alone or beside its amount. Names inside an ingredient sentence, such as
  * "당알코올(자일리톨 10.1%) 함유", do not mark the nutrition table. */
 function containsNutrient(text: string) {
+  if (isNutrientName(text)) return true;
   return text.normalize('NFKC').split(/[<>≤≥]?\s*[\dOo][\dOo.,]*\s*(?:kcal|kj|mg|ml|μg|g|%)?/i)
     .map(part => part.replace(/^[\s:|,.()·ㆍ-]+|[\s:|,.(·ㆍ-]+$/g, '')).some(part => part !== '' && matchName(part).entry !== undefined);
 }
@@ -134,7 +139,7 @@ function nearbySlope(names: OcrLine[], amounts: OcrLine[]): number {
   }
   return Math.max(-0.06, Math.min(0.06, medianOf(slopes)));
 }
-function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review'], unsure: Set<string>): string[] {
+function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review'], unsure: Set<string>, printed: Map<string, string>): string[] {
   let lines = input.map(l => ({ ...l, text: withoutFootnote(l.text) })).filter(l => l.text.trim() && Object.values(l.bounds).every(Number.isFinite) && l.bounds.width > 0 && l.bounds.height > 0);
   const heading = lines.find(l => /영\s*양\s*정\s*보/.test(l.text) && hasTitle(l.text)) ?? lines.find(l => hasTitle(l.text));
   const below = (l: OcrLine) => !heading || middle(l).y >= heading.bounds.y - heading.bounds.height;
@@ -159,7 +164,7 @@ function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review'],
       const taken = new Set(beside.values());
       lines = lines.filter(l => !taken.has(l)).map(l => beside.has(l) ? { ...l, text: `${l.text.trim()} ${beside.get(l)!.text.trim()}` } : l);
     }
-    const plain = names.filter(l => !/\d/.test(l.text)), height = medianOf(names.map(l => l.bounds.height));
+    const plain = names.filter(l => !/\d/.test(l.text) || isNutrientName(l.text)), height = medianOf(names.map(l => l.bounds.height));
     const sideBySide = plain.filter(p => plain.some(q => q !== p && Math.abs(middle(q).y - middle(p).y) < height * 0.8 + Math.abs(middle(q).x - middle(p).x) * 0.12 && Math.abs(q.bounds.x - p.bounds.x) > height * 3));
     let slope = 0;
     const used = new Set<OcrLine>();
@@ -183,6 +188,11 @@ function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review'],
       }
       return table.slope;
     };
+    // A printed name whose amount is lost must still show up as an empty row, not vanish.
+    for (const l of plain) {
+      const { entry: e, match } = matchName(cleanName(l.text));
+      if (e && match === 'exact' && normalize(l.text).length > 1 && plain.filter(o => Math.abs(o.bounds.x - l.bounds.x) < height * 2.5).length > 2) printed.set(e.code, l.text.trim());
+    }
     const columns = tableColumns(plain, height);
     if (columns) slope = medianOf(columns.map((column, i) => pairColumn(column, columns[i + 1] ? Math.min(...columns[i + 1].map(l => l.bounds.x)) - height * 0.5 : Infinity)));
     else if (sideBySide.length * 2 >= plain.length) slope = nearbySlope(plain, amounts);
@@ -216,6 +226,7 @@ const basisPatterns: [NutritionBasis['type'], string][] = [
   ['per_serving', `1\\s*회\\s*(?:제공량|섭취\\s*참고량)\\s*(?:${num}\\s*[가-힣]{1,3}\\s*)?${paren}\\s*${end}`],
   ['per_serving', `1\\s*회\\s*제공량\\s*(?:${num}\\s*[가-힣]{1,3}\\s*)?\\(\\s*(?<num>${num})\\s*(?<unit>g|ml)\\s*\\)`],
   ['per_daily_intake', `1\\s*일\\s*섭취량\\s*${end}`], ['per_quantity', `(?<num>${num})\\s*(?<unit>g|kg|ml|㎖|l)\\s*${end}`],
+  ['per_unit', `(?<num>${num})\\s*(?<unit>g|ml)\\s*[/|(]?\\s*(?:(?<cnt>1|한)\\s*)?(?<cu>봉지|봉|개|팩|병|캔|포|정|캡슐|조각|스틱|컵)\\s*\\)?\\s*${end}`],
   ['per_unit', `(?<cnt>${num}|한|두|세|네)\\s*(?<cu>[가-힣]{1,3})\\s*${paren}\\s*${end}`],
   ['per_unit', `(?<![가-힣0-9])(?<cu>봉지|봉|개|팩|병|캔|포|정|캡슐|조각|스틱|컵)\\s*${paren}\\s*${end}`],
   ['per_quantity', `\\bper\\s+(?<num>${num})\\s*(?<unit>g|ml)\\b`], ['per_serving', '\\bper\\s+serving\\b'],
@@ -236,10 +247,10 @@ function statedTotals(texts: string[]): { quantity: string; unit: string; kcal: 
   return found;
 }
 export function parseNutrition(input: OcrLine[], inputText = ''): NutritionLabelResult {
-  const lines = input.map(l => ({ ...l, text: repairTotal(l.text) })).flatMap(splitColumns), text = repairTotal(inputText);
+  const lines = input.map(l => ({ ...l, text: repairMicro(repairTotal(l.text)) })).flatMap(splitColumns), text = repairMicro(repairTotal(inputText));
   const review: NutritionLabelResult['review'] = { unmatched: [], ambiguous: [], conflicts: [], leftoverText: [], notes: [] };
-  const unsure = new Set<string>();
-  const rows = lines.length ? rowsFromLines(lines, review, unsure) : text.split(/\r?\n/);
+  const unsure = new Set<string>(), printed = new Map<string, string>();
+  const rows = lines.length ? rowsFromLines(lines, review, unsure, printed) : text.split(/\r?\n/);
   let start = rows.findIndex(hasTitle);
   // A tilted title can sort below the first entries; never skip entries or the total content printed above it.
   if (start > 0) for (const row of [rows.findIndex(containsNutrient), rows.findIndex(r => /총\s*내\s*용\s*량\s*\d/.test(r))]) if (row >= 0 && row < start) start = row;
@@ -271,11 +282,15 @@ export function parseNutrition(input: OcrLine[], inputText = ''): NutritionLabel
     for (const [type, pattern] of basisPatterns) row = row.replace(rx(pattern), (...args: any[]) => {
       const g = typeof args[args.length - 1] === 'object' ? args[args.length - 1] : {};
       if (g.cu === '회' || g.cu === '일' || (g.cu?.startsWith('회') && g.cu !== '회분')) return args[0];
-      bases.push({ type: g.cu === '회분' ? 'per_serving' : type, quantity: g.num ? dec(g.num) : undefined, unit: g.unit ? canon(g.unit) : undefined, count: ({ 한: '1', 두: '2', 세: '3', 네: '4' } as Record<string, string>)[g.cnt] ?? (g.cnt ? dec(g.cnt) : type === 'per_unit' || type === 'per_serving' || type === 'per_daily_intake' ? '1' : undefined), countUnit: g.cu ?? (type === 'per_serving' ? '회분' : type === 'per_daily_intake' ? '일' : type === 'per_unit' ? '단위 내용량' : undefined), printedText: args[0], needsReview: /포장/.test(args[0]), needsUnitWeight: false }); return ' ';
+      bases.push({ type: g.cu === '회분' ? 'per_serving' : type, quantity: g.num ? dec(g.num) : undefined, unit: g.unit ? canon(g.unit) : undefined, count: ({ 한: '1', 두: '2', 세: '3', 네: '4' } as Record<string, string>)[g.cnt] ?? (g.cnt ? dec(g.cnt) : type === 'per_unit' || type === 'per_serving' || type === 'per_daily_intake' ? '1' : undefined), countUnit: g.cu ?? (type === 'per_serving' ? '회분' : type === 'per_daily_intake' ? '일' : type === 'per_unit' ? '단위 내용량' : undefined),
+        // "200mL / 캔 기준" is shown the way the app writes every other basis.
+        printedText: type === 'per_unit' && pattern.startsWith('(?<num>') ? `1${g.cu}(${dec(g.num)}${canon(g.unit)})당` : args[0], needsReview: /포장/.test(args[0]), needsUnitWeight: false }); return ' ';
     });
     row = row.replace(/1\s*일\s*영양성분|기준치에\s*대한\s*비율\s*(?:\(\s*%\s*\))?/g, ' ').replace(title, ' ').replace(/\s+/g, ' ').trim();
     if (!row) continue;
     const tokens = [ ...Array.from(row.matchAll(rx(amount)), m => ({ m, kind: 'amount' })), ...Array.from(row.matchAll(rx(`(?<![A-Za-z0-9.:,(\\-])(?<num>${num})\\s*%`)), m => ({ m, kind: 'percent' })), ...Array.from(row.matchAll(rx('(?:(?<=\\s)|^)(?<word>미량|없음|[-–—])(?=\\s|$)', 'g')), m => ({ m, kind: 'nonnum' })) ];
+    // A unit that cannot be made out ("84xx DFE") must not take the number with it.
+    for (const m of row.matchAll(rx(`(?<![A-Za-z0-9.:,(\\-])(?<num>${num})\\s*[a-zμ]{1,3}(?![a-z])(?:\\s*(?<qual>RAE|RE|DFE|NE|α-?TE))?`))) if (!tokens.some(t => t.m.index! < m.index! + m[0].length && m.index! < t.m.index! + t.m[0].length)) tokens.push({ m, kind: 'bare' });
     for (const m of row.matchAll(rx(`(?:(?<=\\s)|^)(?<num>${num})(?=\\s|$)`))) if (!tokens.some(t => t.m.index! <= m.index! && m.index! < t.m.index! + t.m[0].length)) tokens.push({ m, kind: 'bare' });
     tokens.sort((a, b) => a.m.index! - b.m.index!);
     if (!tokens.length && matchName(row).match !== 'unmatched') { if (pending) review.leftoverText.push(pending); pending = row; continue; }
@@ -283,7 +298,7 @@ export function parseNutrition(input: OcrLine[], inputText = ''): NutritionLabel
     for (const { m, kind } of tokens) {
       if (m.index! < cursor) continue;
       let name = row.slice(cursor, m.index).replace(/^[\s:|·ㆍ-]+|[\s:|·ㆍ-]+$/g, ''); cursor = m.index! + m[0].length;
-      if (kind === 'percent') { if (previous && !name) previous.referencePercent = dec(m.groups!.num); else if (name) review.leftoverText.push(name); continue; }
+      if (kind === 'percent') { if (previous && !/[가-힣]/.test(name)) previous.referencePercent = dec(m.groups!.num); else if (name) review.leftoverText.push(name); continue; }
       name = cleanName(name);
       if (pending) { if (!name) name = pending; else review.leftoverText.push(pending); pending = ''; }
       const g = m.groups!;
@@ -333,6 +348,11 @@ export function parseNutrition(input: OcrLine[], inputText = ''): NutritionLabel
   }
   if (basis.type === 'per_serving' && !basis.quantity) basis.needsUnitWeight = true;
   if ([basis.quantity, basis.count].some(q => q !== undefined && Number(q) <= 0)) { basis.needsReview = true; review.notes.push('기준량이 0으로 읽힘: 사진 확인'); }
+  // The small number in 비타민 B₁ is often misread ("비타민B,"). Its unit and percentage usually leave one vitamin only.
+  for (const item of items) if (!item.code && /^비타민\s*[b8]\S{0,2}$/i.test(item.name.normalize('NFKC'))) {
+    const fits = ['B005', 'B006', 'B007', 'B008'].filter(code => !items.some(i => i.code === code) && item.printedUnit === canon(entries.get(code)!.unit) && Number(item.referencePercent) > 0 && agreesWithPercent(code, Number(item.value), Number(item.referencePercent)));
+    if (fits.length === 1) { const e = entries.get(fits[0])!; Object.assign(item, { code: e.code, name: e.name_ko, unit: canon(e.unit), match: 'percent', candidates: [], needsReview: true, reviewReasons: [`'${item.printedName}'로 읽혀 %로 판단함`] }); }
+  }
   const byCode = new Map<string, Value[]>();
   for (const item of items) { if (!item.code) { (item.match === 'ambiguous' ? review.ambiguous : review.unmatched).push(item); continue; } byCode.set(item.code, [...(byCode.get(item.code) ?? []), item]); }
   const selected = new Map<string, Value>();
@@ -341,7 +361,7 @@ export function parseNutrition(input: OcrLine[], inputText = ''): NutritionLabel
     if (new Set(list.map(v => [v.value && convert(v.value, v.printedUnit ?? v.unit ?? '', v.unit ?? ''), v.unit, v.state, v.operator].join('|'))).size > 1) { chosen.state = 'conflict'; chosen.needsReview = true; chosen.reviewReasons.push('같은 성분에 서로 다른 값'); review.conflicts.push(list); }
     selected.set(code, chosen);
   }
-  const required = core.map(c => selected.get(c) ?? blank(entries.get(c)!)), additional = [...selected.values()].filter(v => !core.includes(v.code!));
+  const required = core.map(c => selected.get(c) ?? blank(entries.get(c)!)), additional = [...selected.values(), ...[...printed].filter(([code]) => !selected.has(code)).map(([code, name]) => ({ ...blank(entries.get(code)!), printedName: name }))].filter(v => !core.includes(v.code!));
   checkValues([...required, ...additional], basis);
   for (const v of [...required, ...additional]) if (v.code && unsure.has(v.code) && v.value !== undefined) { v.needsReview = true; v.reviewReasons.push('옆줄 값일 수 있음'); }
   return { package: pack, basis, required, additional, review };
@@ -361,13 +381,18 @@ function checkValues(values: Value[], basis: Basis) {
   }
   for (const v of values) {
     if (v.value === undefined || !v.unit || !v.printedUnit) continue;
+    const percent = Number(v.referencePercent ?? NaN), sameQualifier = normalize(v.printedUnitQualifier ?? '') === normalize(v.unitQualifier ?? '');
+    if (v.printedUnit === v.unit && sameQualifier) v.printedUnitQualifier = v.unitQualifier;
+    else if (!sameQualifier && !v.printedUnitQualifier && agreesWithPercent(v.code, Number(v.value), percent) && percent > 0) v.printedUnitQualifier = v.unitQualifier;
+    // "6 mg" of biotin at 20 % is a misread 6 μg: the percentage fits the nutrient's own unit, not the printed one.
+    if (v.printedUnit !== v.unit && v.unit !== 'kcal' && percent > 0 && agreesWithPercent(v.code, Number(v.value), percent)) { v.printedUnit = v.unit; v.printedUnitQualifier = v.unitQualifier; }
     if (v.printedUnit !== v.unit || v.printedUnitQualifier !== v.unitQualifier) {
-      const converted = v.printedUnitQualifier === v.unitQualifier ? convert(v.value, v.printedUnit, v.unit) : undefined;
+      const converted = sameQualifier ? convert(v.value, v.printedUnit, v.unit) : undefined;
       const label = `라벨 ${v.value} ${v.printedUnit} → ${converted ?? ''} ${v.unit}`;
       if (converted === undefined) { v.value = undefined; v.state = 'ambiguous'; flag(v, label + ' 환산 불가: 사진 보고 직접 입력'); }
       else if (impossible(v, Number(converted))) { flag(v, label + ': ' + impossible(v, Number(converted))); v.alternatives = [{ value: v.value, unit: v.unit, label: '단위를 잘못 읽은 경우' }, { value: converted, unit: v.unit, label: `라벨 단위(${v.printedUnit})가 맞는 경우` }]; unitChecked.add(v); }
       else {
-        const percent = Number(v.referencePercent ?? NaN), settled = v.unit === 'kcal' || Number(v.value) === 0 || agreesWithPercent(v.code, Number(converted), percent);
+        const settled = v.unit === 'kcal' || Number(v.value) === 0 || agreesWithPercent(v.code, Number(converted), percent);
         v.value = converted;
         // A label rarely prints sodium in g or fat in mg; more often the amount belongs to another row.
         if (settled) v.notices.push(label); else flag(v, label);
@@ -377,7 +402,13 @@ function checkValues(values: Value[], basis: Basis) {
   }
   for (const v of values) {
     const percent = v.referencePercent === undefined ? NaN : Number(v.referencePercent);
-    if (v.value === undefined || v.operator || !Number.isFinite(percent)) continue;
+    if (v.value === undefined || v.operator) continue;
+    if (!Number.isFinite(percent)) {
+      // Without a percentage a lost decimal point shows only as a leading zero ("077") or an unusually large amount.
+      if (/^0\d+$/.test(v.value) && Number(v.value) > 0) { flag(v, `읽은 값 ${v.value}을 0.${v.value.slice(1)}로 넣음`); v.value = `0.${v.value.slice(1)}`; }
+      else if (/^\d{2,}$/.test(v.value) && exceedsTwoDays(v.code, Number(v.value))) flag(v, '소수점이 빠졌는지 확인');
+      continue;
+    }
     const trimmed = v.alternatives.find(a => a.label === '' && a.value !== v.value && agreesWithPercent(v.code, Number(a.value), percent));
     const agrees = agreesWithPercent(v.code, Number(v.value), percent);
     // Both readings fit the percentage: leave the choice to the user.
@@ -386,7 +417,12 @@ function checkValues(values: Value[], basis: Basis) {
       // The printed percentage settles a missing unit or a "g" read as 9.
       if (trimmed) v.value = trimmed.value;
       if (v.state === 'ambiguous') { v.state = Number(v.value) === 0 ? 'explicit_zero' : 'exact'; v.alternatives = []; v.needsReview = false; }
-    } else flag(v, `${v.referencePercent} %와 맞지 않음`);
+    } else {
+      // A lost decimal point: iron "18 mg" at 15 % can only be 1.8 mg.
+      const shifted = percent > 0 && /^\d{2,}$/.test(v.value) ? [1, 2].map(n => v.value!.slice(0, -n) + '.' + v.value!.slice(-n)).filter(s => /^\d/.test(s)).map(s => String(Number(s))).filter(s => agreesWithPercent(v.code, Number(s), percent)) : [];
+      if (shifted.length === 1) { flag(v, `읽은 값 ${v.value}은 ${v.referencePercent}%와 맞지 않아 ${shifted[0]}로 넣음`); v.value = shifted[0]; if (v.state === 'ambiguous') v.state = 'exact'; }
+      else flag(v, `${v.referencePercent} %와 맞지 않음`);
+    }
   }
   // Trans fat has no percentage to check against and is almost always 0, so any other amount is worth a look.
   for (const v of values) if (v.code === 'A006' && Number(v.value) > 0) flag(v, '0이 아닌 값');

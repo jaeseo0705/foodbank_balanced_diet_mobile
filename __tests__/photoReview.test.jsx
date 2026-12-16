@@ -208,3 +208,13 @@ test.each([['40', { quantity: '40', unit: 'g', needsUnitWeight: false }, 450], [
   expect(calculated.gap).toBe(weight ? undefined : 'basis');
   await act(async () => { tree.unmount(); });
 });
+
+test('a label without a total content says exactly what is missing', async () => {
+  const can = ['영양성분(200mL / 캔 기준)', '나트륨 10 mg', '비타민C 30 mg 30%'].map((text, i) => ({ text, confidence: 0.9, bounds: { x: 0.1, y: 0.1 + i * 0.05, width: 0.5, height: 0.02 } }));
+  let tree;
+  await act(async () => { tree = TestRenderer.create(<NutritionReview result={parseNutrition(can)} lines={can} />); });
+  expect(byId(tree, 'nutrition-normalization-error').props.children).toBe('총 내용량을 입력해 주세요.');
+  expect(byId(tree, 'nutrition-value-B009').props.value).toBe('30');
+  expect(JSON.stringify(tree.toJSON())).toContain('1캔(200mL) 당');
+  await act(async () => { tree.unmount(); });
+});
