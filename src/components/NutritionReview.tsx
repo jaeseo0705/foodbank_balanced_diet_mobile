@@ -101,6 +101,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const originalValues = orderNutritionValues(result, lines);
   const [valueDrafts, setValueDrafts] = useState<Record<string, string>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.state === 'conflict' || item.alternatives.length ? '' : item.value ?? ''])));
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  const [rawTextOpen, setRawTextOpen] = useState(false);
   const [noticeText, setNoticeText] = useState('');
   const client = useContext(FmsCloudContext);
   const [saving, setSaving] = useState(false);
@@ -255,6 +256,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           <TextInput placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
             placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
         </View>}
+        {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>사진이 많이 기울어져 옆줄 숫자가 들어갔을 수 있습니다. 표의 가로줄이 수평이 되도록 다시 촬영하거나 모든 함량을 사진과 대조해 주세요.</Text>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
         {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
         {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
@@ -271,6 +273,12 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
         {entryMode === 'reference' && provenance && <View style={styles.attribution} testID="public-food-attribution">
           <Text style={styles.hint}>참고 식품: {provenance.name}</Text>
           <Text style={styles.hint}>출처: {provenance.publisher} · {provenance.title} · {provenance.version}</Text>
+        </View>}
+        {entryMode === 'photo' && lines.length > 0 && <View>
+          <Pressable testID="toggle-raw-text" accessibilityRole="button" accessibilityState={{ expanded: rawTextOpen }} onPress={() => setRawTextOpen(!rawTextOpen)} style={styles.edit}>
+            <Text style={styles.editText}>{rawTextOpen ? '읽은 글자 접기' : '읽은 글자 보기'}</Text>
+          </Pressable>
+          {rawTextOpen && <Text testID="raw-ocr-text" selectable style={styles.hint}>{lines.map(line => line.text).join('\n')}</Text>}
         </View>}
         {unresolved.length > 0 && <Text style={styles.subtitle}>성분명 확인 필요</Text>}
         {unresolved.map((item, i) => <Text key={i} style={styles.body}>{item.printedName ?? item.name} · {item.printedValue ?? '값 확인 필요'}</Text>)}

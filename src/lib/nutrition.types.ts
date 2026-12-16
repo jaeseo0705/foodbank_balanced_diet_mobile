@@ -38,5 +38,7 @@ export type NutritionLabelResult = {
     conflicts: NutritionValue[][];
     leftoverText: string[];
     notes: string[];
+    /** The photo was tilted enough that a value may sit next to the wrong name. */
+    tilted?: boolean;
   };
 };

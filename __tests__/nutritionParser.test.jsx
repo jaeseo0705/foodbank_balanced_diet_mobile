@@ -1,5 +1,6 @@
 import { parseNutrition } from '../src/lib/nutritionParser';
 import { nutritionRegex } from '../src/lib/nutritionRegex';
+import photos from './fixtures/nutritionLabelPhotos.json';
 const label = ['영양정보 총 내용량 80 g 375 kcal', '총 내용량당', '나트륨 550 mg 28%', '탄수화물 58 g 18%', '당류 5 g 5%', '식이섬유 4.9 g 20%', '지방 16 g 30%', '트랜스지방 0 g', '포화지방 6 g 40%', '콜레스테롤 0 mg 0%', '단백질 2.8 g 5%'];
 test('the reported label produces all core values and fiber through shared parsing', () => {
   const result = parseNutrition([], label.join('\n'));
@@ -52,4 +53,53 @@ test('Swift-era review rules: missing, split, units, conflict, bound, basis, unm
   expect(multi.basis).toMatchObject({ type: 'unknown', needsReview: true });
   expect(parseRows(['영양정보', '새성분 3 mg']).review.unmatched[0].needsReview).toBe(true);
   expect(parseRows([]).required.every(v => v.value === undefined)).toBe(true);
+});
+
+// Real package photos that used to lose some or all numbers (2026-12-16).
+const photoLines = rows => rows.map(([text, x, y, width, height]) => ({ text, confidence: 0.9, bounds: { x, y, width, height } }));
+const coreValues = result => Object.fromEntries(result.required.map(v => [v.code, v.value]));
+const expectedPhotos = {
+  tiltedSeaweed: { A001: '80', A002: '160', A003: '10', A004: '0', A005: '0.8', A006: '0', A007: '0', A008: '5', A009: '8' },
+  threeColumnJelly: { A001: '155', A002: '10', A003: '35', A004: '27', A005: '0', A006: '0', A007: '0', A008: '0', A009: '4' },
+  riceChipBesideProductPanel: { A001: '117', A002: '0', A003: '21', A004: '2', A005: '4', A006: '0', A007: '0.5', A008: '0', A009: '0' },
+};
+test.each(Object.keys(expectedPhotos))('photo layout keeps every number beside its own nutrient: %s', name => {
+  const result = parseNutrition(photoLines(photos[name]));
+  expect(coreValues(result)).toEqual(expectedPhotos[name]);
+  expect(result.basis.type).toBe('total_package');
+  expect(result.review.tilted).toBeUndefined();
+});
+
+test('the footnote is never mistaken for the title when the title was not read', () => {
+  const lines = photoLines(photos.threeColumnJelly).filter(l => l.text !== '영양정보');
+  expect(coreValues(parseNutrition(lines))).toEqual(expectedPhotos.threeColumnJelly);
+});
+
+const boxed = (text, x, y, width, height = 0.024) => ({ text, confidence: 0.9, bounds: { x, y, width, height } });
+const tableRows = [['나트륨', '160 mg', '8 %'], ['탄수화물', '10 g', '3 %'], ['당류', '1 g', '1 %'], ['지방', '0.8 g', '1 %'], ['트랜스지방', '0 g'], ['포화지방', '0.3 g', '2 %'], ['콜레스테롤', '5 mg', '2 %'], ['단백질', '8 g', '15 %']];
+const tableExpected = { A001: '80', A002: '160', A003: '10', A004: '1', A005: '0.8', A006: '0', A007: '0.3', A008: '5', A009: '8' };
+function table({ titleX = 0.2, slope = 0 } = {}) {
+  const level = [boxed('영양정보', titleX, 0.3, 0.12), boxed('총 내용량 20 g', 0.2, 0.34, 0.13), boxed('80 kcal', 0.6, 0.34, 0.08),
+    ...tableRows.flatMap(([name, amount, percent], i) => [boxed(name, 0.2, 0.4 + i * 0.04, name.length * 0.016), boxed(amount, 0.45, 0.4 + i * 0.04, 0.05), ...(percent ? [boxed(percent, 0.65, 0.4 + i * 0.04, 0.035)] : [])]),
+    boxed('1일 영양성분 기준치에 대한 비율(%)은 2,000 kcal 기준이므로', 0.2, 0.74, 0.48)];
+  return level.map(l => { const b = l.bounds, extra = Math.abs(slope) * b.width; return { ...l, bounds: { ...b, y: b.y + slope * (b.x + b.width / 2) - extra / 2, height: b.height + extra } }; });
+}
+test.each([0.2, 0.4])('a short title at x=%s does not cut off the number column', titleX => {
+  expect(coreValues(parseNutrition(table({ titleX })))).toEqual(tableExpected);
+});
+test.each([-0.2, -0.12, -0.05, 0.05, 0.12, 0.2])('slope %s is leveled and a strong tilt is reported', slope => {
+  const result = parseNutrition(table({ slope }));
+  expect(coreValues(result)).toEqual(tableExpected);
+  expect(!!result.review.tilted).toBe(Math.abs(slope) > 0.1);
+});
+
+test('colon, parentheses and the letter O next to a unit are read as numbers', () => {
+  const result = parseRows(['영양정보', '나트륨:550mg 28%', '탄수화물(58 g) 18%', '트랜스지방 O g', '콜레스테롤 1O mg']);
+  expect(coreValues(result)).toMatchObject({ A002: '550', A003: '58', A006: '0', A008: '10' });
+});
+
+test('a g that was read as 9 is offered as a choice instead of being filled in', () => {
+  const result = parseRows(['영양정보', '총 내용량 25 g', '탄수화물 219 6%']);
+  expect(field(result, 'A003').alternatives.map(a => a.value)).toEqual(['21', '219']);
+  expect(field(result, 'A003').needsReview).toBe(true);
 });
