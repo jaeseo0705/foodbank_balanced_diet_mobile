@@ -65,6 +65,7 @@ export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 �
 - 쌀(밥), 김치, 간장, 소금, 식용유는 집에 있다고 봅니다. 그 밖에 필요한 재료는 extra에 최소한으로 적으세요.
 - 같은 메뉴를 반복하지 마세요. 같은 메뉴 이름은 식단 전체에서 최대 2번까지이고, 이어진 날의 같은 끼니(예: 1일 점심과 2일 점심)에는 같은 메뉴를 넣지 마세요.
 - 받은 식품의 종류가 적으면 조리법과 곁들임을 바꿔 다양하게 하세요. 예: 제육 → 덮밥, 김치볶음밥, 상추쌈, 찌개에 넣기 / 콜리플라워 → 찜, 볶음, 국, 전.
+- 경관식·영양음료·우유·음료 같은 마실 것은 끼니를 대신하지 말고 곁들임으로만 쓰세요. 같은 마실 것이나 같은 곁들임을 3일 연속 같은 끼니에 넣지 말고, 여러 끼니와 날에 고르게 나눠 넣으세요. 특이사항이나 상담내용에 매일 먹어야 한다고 적혀 있으면 그때만 예외입니다.
 - 다양하게 짤 수 없을 만큼 받은 식품이 적으면, 같은 메뉴로 날짜를 채우지 말고 일수를 줄이세요.
 - 제품명은 짧게 쓰세요. 예: "널담 고단백 저당 배꼽 베이글 플레인" → "베이글".
 - 조리가 쉽고 비용이 적게 드는 메뉴로 하세요.
@@ -127,7 +128,11 @@ export function repeated(plan: MealPlan): boolean {
   const counts = new Map<string, number>();
   for (const day of plan.days) for (const meal of day.meals) counts.set(key(meal.menu), (counts.get(key(meal.menu)) ?? 0) + 1);
   if ([...counts.values()].some(n => n > 2)) return true;
-  return plan.days.some((day, i) => i > 0 && day.meals.some(meal => plan.days[i - 1].meals.some(other => other.time === meal.time && key(other.menu) === key(meal.menu))));
+  if (plan.days.some((day, i) => i > 0 && day.meals.some(meal => plan.days[i - 1].meals.some(other => other.time === meal.time && key(other.menu) === key(meal.menu))))) return true;
+  // The same received item at the same meal three days running ("경관식 1캔" every dinner).
+  const item = (use: string) => use.replace(/[\d./~약]+\s*(?:개|캔|g|kg|ml|mL|L|조각|봉|팩|병|공기|컵)?|\s+/g, '');
+  const at = (i: number, time: string) => new Set(plan.days[i]?.meals.filter(meal => meal.time === time).flatMap(meal => meal.uses.map(item)).filter(Boolean));
+  return plan.days.some((_, i) => i >= 2 && ['아침', '점심', '저녁'].some(time => [...at(i, time)].some(name => at(i - 1, time).has(name) && at(i - 2, time).has(name))));
 }
 
 /** The meal_plan tool call; if Claude answered in text instead, the JSON object in that text. */

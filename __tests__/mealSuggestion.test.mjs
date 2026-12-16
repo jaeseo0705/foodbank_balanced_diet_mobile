@@ -77,4 +77,7 @@ test('a plan that repeats the same menu is flagged for staff', () => {
   assert.equal(repeated(days([['베이글', '제육 덮밥'], ['누룽지', '제육 볶음밥'], ['베이글', '제육 쌈']])), false);
   assert.equal(repeated(days([['베이글', '제육 덮밥'], ['누룽지', '제육덮밥']])), true);  // same lunch on consecutive days
   assert.equal(repeated(days([['죽'], ['밥'], ['죽'], ['국'], ['죽']])), true);           // more than twice
+  const withUses = uses => ({ summary: '', leftovers: [], cautions: [], staffNotes: [], days: uses.map((u, i) => ({ day: `${i + 1}일차`, meals: [{ ...m('저녁', `메뉴${i}`), uses: u }] })) });
+  assert.equal(repeated(withUses([['경관식 1캔'], ['경관식 1캔', '밥'], ['경관식 1캔']])), true);  // same drink every dinner, three days
+  assert.equal(repeated(withUses([['경관식 1캔'], ['누룽지'], ['경관식 1캔']])), false);
 });
