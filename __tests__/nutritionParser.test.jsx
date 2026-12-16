@@ -61,6 +61,7 @@ const coreValues = result => Object.fromEntries(result.required.map(v => [v.code
 const expectedPhotos = {
   tiltedSeaweed: { A001: '80', A002: '160', A003: '10', A004: '0', A005: '0.8', A006: '0', A007: '0', A008: '5', A009: '8' },
   threeColumnJelly: { A001: '155', A002: '10', A003: '35', A004: '27', A005: '0', A006: '0', A007: '0', A008: '0', A009: '4' },
+  chestnutMisreadTitle: { A001: '114', A002: '0', A003: '25', A004: '7', A005: '0.5', A006: '0', A007: '0.1', A008: '0', A009: '2' },
   riceChipBesideProductPanel: { A001: '117', A002: '0', A003: '21', A004: '2', A005: '4', A006: '0', A007: '0.5', A008: '0', A009: '0' },
 };
 test.each(Object.keys(expectedPhotos))('photo layout keeps every number beside its own nutrient: %s', name => {
@@ -68,6 +69,8 @@ test.each(Object.keys(expectedPhotos))('photo layout keeps every number beside i
   expect(coreValues(result)).toEqual(expectedPhotos[name]);
   expect(result.basis.type).toBe('total_package');
   expect(result.review.tilted).toBeUndefined();
+  // Addresses, phone numbers and other panels do not show up as nutrients to confirm.
+  expect([...result.review.unmatched, ...result.review.ambiguous]).toEqual([]);
 });
 
 test('the footnote is never mistaken for the title when the title was not read', () => {
@@ -102,4 +105,12 @@ test('a g that was read as 9 is offered as a choice instead of being filled in',
   const result = parseRows(['영양정보', '총 내용량 25 g', '탄수화물 219 6%']);
   expect(field(result, 'A003').alternatives.map(a => a.value)).toEqual(['21', '219']);
   expect(field(result, 'A003').needsReview).toBe(true);
+});
+
+test('kcal is always energy, whatever text was read in front of it', () => {
+  const result = parseRows(['또는 견과류가공품 는양정보 • 114 Kcal', '나트륨 0 mg', '식품 신고는 국번없이 1399']);
+  expect(field(result, 'A001')).toMatchObject({ value: '114', unit: 'kcal', needsReview: false });
+  expect(result.review.unmatched).toEqual([]);
+  expect(field(parseRows(['영양정보', '480 kJ 114 kcal', '나트륨 5 mg']), 'A001').needsReview).toBe(false);
+  expect(field(parseRows(['영양정보', '114 kcal', '가식부 250 kcal', '나트륨 5 mg']), 'A001').reviewReasons.join()).toContain('250');
 });

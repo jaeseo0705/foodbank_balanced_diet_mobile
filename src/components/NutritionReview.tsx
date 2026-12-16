@@ -42,7 +42,7 @@ function ValueRow({ item, id, value, locked, operator, onOperatorChange, onChang
         <Pressable testID={`remove-added-${item.code}`} accessibilityRole="button" accessibilityLabel={`${item.name} 추가 취소`} onPress={onRemove} style={styles.smallAction}><Text style={styles.removeText}>추가 취소</Text></Pressable>
       </View>}
       {item.printedValue && uncertain && <Text style={styles.hint}>읽은 값: {item.printedValue}</Text>}
-      {item.needsReview && <Text style={styles.hint}>{item.reviewReasons.join(' · ') || '사진 확인 필요'}</Text>}
+      {item.needsReview && !(item.state === 'not_detected' && value.trim()) && <Text style={styles.hint}>{item.reviewReasons.join(' · ') || '사진 확인 필요'}</Text>}
       {item.notices.map((notice, i) => <Text key={i} style={styles.hint}>{notice}</Text>)}
       {item.alternatives.map((choice, i) => (
         <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${item.name} ${choice.value} ${choice.unit} 선택`}
@@ -100,6 +100,9 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const unresolved = [...result.review.unmatched, ...result.review.ambiguous];
   const originalValues = orderNutritionValues(result, lines);
   const [valueDrafts, setValueDrafts] = useState<Record<string, string>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.state === 'conflict' || item.alternatives.length ? '' : item.value ?? ''])));
+  // Values that were read stay protected until 수정; a value the photo did not give can be typed or chosen right away.
+  const [openFields] = useState(() => new Set(originalValues.map(item => item.code ?? item.name).filter(key => !valueDrafts[key])));
+  const isLocked = (item: NutritionValue) => valuesLocked && (isReference || !openFields.has(item.code ?? item.name));
   const [previewExpanded, setPreviewExpanded] = useState(false);
   const [rawTextOpen, setRawTextOpen] = useState(false);
   const [noticeText, setNoticeText] = useState('');
@@ -260,7 +263,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
         {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
         {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
-        {(isReference ? [...result.required, ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={valuesLocked}
+        {(isReference ? [...result.required, ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)}
           operator={operatorDrafts[item.code ?? item.name]} onOperatorChange={operator => setOperatorDrafts(previous => ({ ...previous, [item.code ?? item.name]: operator }))}
           onChange={value => { setTouched(previous => ({ ...previous, [item.code ?? item.name]: true })); setValueDrafts(previous => ({ ...previous, [item.code ?? item.name]: value })); }}
           onRemove={entryMode !== 'reference' && manualValues.some(value => value.code === item.code) ? () => removeNutrient(item.code) : undefined}

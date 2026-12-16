@@ -122,7 +122,8 @@ function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review'])
     const top = Math.min(...names.map(l => l.bounds.y)) - margin, bottom = Math.max(...names.map(l => l.bounds.y + l.bounds.height)) + margin;
     const amounts = lines.filter(l => pureAmount.test(l.text.trim()) && l.bounds.x >= left && l.bounds.y >= top && l.bounds.y <= bottom);
     const right = Math.max(...[...(heading ? [heading] : []), ...header, ...names, ...amounts].map(l => l.bounds.x + l.bounds.width)) + margin;
-    lines = lines.filter(l => l.bounds.x + l.bounds.width >= left && l.bounds.x <= right);
+    // A line mostly outside the table belongs to the next panel even when its end touches the border.
+    lines = lines.filter(l => Math.min(right, l.bounds.x + l.bounds.width) - Math.max(left, l.bounds.x) >= l.bounds.width * 0.5);
     // Long lines show the tilt best, so the footnote still counts here; the title is set in larger type.
     const measured = input.filter(l => !hasTitle(l.text) && l.bounds.width > 0 && l.bounds.height > 0 && l.bounds.x >= left && l.bounds.x + l.bounds.width <= right + margin);
     const slope = estimateSlope(names, amounts, tiltFromBoxes(measured));
@@ -208,7 +209,12 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
       let name = row.slice(cursor, m.index).replace(/^[\s:|·ㆍ-]+|[\s:|·ㆍ-]+$/g, ''); cursor = m.index! + m[0].length;
       if (kind === 'percent') { if (previous && !name) previous.referencePercent = dec(m.groups!.num); else if (name) review.leftoverText.push(name); continue; }
       if (pending) { if (!name) name = pending; else review.leftoverText.push(pending); pending = ''; }
-      const g = m.groups!, hit = matchName(name), e = hit.entry;
+      const g = m.groups!;
+      // kcal and kJ measure only energy, so stray text in front of them is never a nutrient name.
+      if (/^(?:kcal|㎉|kj)$/i.test(g.unit ?? '') && matchName(name).entry?.code !== 'A001') { if (name) review.leftoverText.push(name); name = ''; }
+      const hit = matchName(name), e = hit.entry;
+      // "국번없이 1399" or an address: a number without a unit beside an unknown word is not a nutrient.
+      if (name && kind === 'bare' && hit.match === 'unmatched') { review.leftoverText.push(`${name} ${m[0].trim()}`); continue; }
       const op = ({ '<': 'lt', '≤': 'lte', '>': 'gt', '≥': 'gte', 미만: 'lt', 이하: 'lte', 초과: 'gt', 이상: 'gte' } as Record<string, Value['operator']>)[g.pre ?? g.post];
       const value: Value = { ...(e ? blank(e) : { name, needsReview: true, reviewReasons: [], notices: [], alternatives: [] }), printedName: name, value: g.num ? dec(g.num) : undefined, unit: e ? canon(e.unit) : g.unit ? canon(g.unit) : undefined, printedUnit: g.unit ? canon(g.unit) : undefined, printedUnitQualifier: g.qual, printedValue: m[0].trim(), operator: op, state: kind === 'bare' ? 'ambiguous' : kind === 'nonnum' ? g.word === '미량' ? 'trace' : g.word === '없음' ? 'none_declared' : 'dash' : op ? 'bounded' : Number(dec(g.num)) === 0 ? 'explicit_zero' : 'exact', match: hit.match, candidates: hit.candidates, needsReview: hit.match !== 'exact' || kind === 'bare', reviewReasons: [] };
       if (!name) { if (value.printedUnit === 'kcal' || value.printedUnit === 'kJ') { value.code = 'A001'; value.name = '열량'; value.unit = 'kcal'; value.match = 'nameless_energy_unit'; value.needsReview = false; energies.push({ row: rowIndex, value }); } else review.leftoverText.push(m[0]); }
@@ -222,7 +228,9 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
     const tail = row.slice(cursor).trim(); if (tail) review.leftoverText.push(tail);
   }
   if (pending) review.leftoverText.push(pending);
-  if (!items.some(i => i.code === 'A001') && energies.length) { items.unshift(energies[0].value); if (energies.length > 1) { energies[0].value.needsReview = true; energies[0].value.reviewReasons.push('kcal 값이 여러 개'); } }
+  if (!items.some(i => i.code === 'A001') && energies.length) { items.unshift(energies[0].value); const kcal = [...new Set(energies.map(({ value: v }) => convert(v.value ?? '', v.printedUnit ?? 'kcal', 'kcal')).filter((v): v is string => !!v))];
+    // The same energy printed in both kcal and kJ differs only by rounding.
+    if (kcal.some(v => Math.abs(Number(v) - Number(kcal[0])) > Math.max(1, Number(kcal[0]) * 0.01))) { energies[0].value.needsReview = true; energies[0].value.reviewReasons.push(`kcal 값이 여러 개(${kcal.join(', ')})`); } }
   if (pack && unitContent) { pack.unitQuantity = unitContent.quantity; pack.unitQuantityUnit = unitContent.unit; }
   const unique = bases.filter((b, i) => bases.findIndex(a => JSON.stringify([a.type, a.quantity, a.unit, a.count, a.countUnit]) === JSON.stringify([b.type, b.quantity, b.unit, b.count, b.countUnit])) === i);
   let basis: Basis = { type: 'unknown', needsReview: true, needsUnitWeight: false };

@@ -28,3 +28,18 @@ test('a strongly tilted photo asks for a new photo or a full check', async () =>
   expect(byId(tree, 'nutrition-tilt-warning')).toBeDefined();
   await act(async () => { tree.unmount(); });
 });
+
+test('a value the photo did not give can be typed right away while read values stay protected', async () => {
+  const tree = await render(parseNutrition(lines));
+  expect(byId(tree, 'nutrition-value-A002').props.editable).toBe(false);
+  expect(byId(tree, 'nutrition-value-A001').props.editable).toBe(true);
+  await act(async () => { byId(tree, 'nutrition-value-A001').props.onChangeText('1'); });
+  expect(byId(tree, 'nutrition-value-A001').props.editable).toBe(true);
+  await act(async () => { byId(tree, 'nutrition-value-A001').props.onChangeText('114'); });
+  expect(byId(tree, 'nutrition-value-A001').props.value).toBe('114');
+  const choice = tree.root.findAll(node => node.props.accessibilityLabel === '탄수화물 21 g 선택')[0];
+  expect(choice.props.disabled).toBe(false);
+  await act(async () => { choice.props.onPress(); });
+  expect(byId(tree, 'nutrition-value-A003').props.value).toBe('21');
+  await act(async () => { tree.unmount(); });
+});

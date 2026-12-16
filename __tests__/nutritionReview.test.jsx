@@ -23,3 +23,9 @@ test('nameless header calories retain their place above nutrient rows', () => {
   const lines = ['375 kcal', '나트륨 550 mg'].map((text, i) => ({ text, bounds: { x: 0, y: i * 0.1, width: 1, height: 0.03 } }));
   expect(orderNutritionValues(result, lines).map(x => x.code)).toEqual(['A001', 'A002']);
 });
+
+test('energy stays at the top even when it was not read', () => {
+  const result = { required: [{ code: 'A002', name: '나트륨' }, { code: 'A001', name: '열량' }], additional: [] };
+  const lines = [{ text: '나트륨 0 mg', bounds: { x: 0, y: 0.1, width: 1, height: 0.03 } }];
+  expect(orderNutritionValues(result, lines).map(x => x.code)).toEqual(['A001', 'A002']);
+});

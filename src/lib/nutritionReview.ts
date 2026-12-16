@@ -25,6 +25,8 @@ export function orderNutritionValues(result: NutritionLabelResult, lines: OcrLin
   });
   const all = [...result.required, ...result.additional];
   const position = (item: NutritionValue) => {
+    // Energy leads every label, also when it was not read and has to be typed in.
+    if (item.code === 'A001') return -1;
     const names = [item.printedName, item.name].filter((s): s is string => !!s && !s.includes('이름 없음')).map(compact);
     for (let index = 0; index < rows.length; index++) {
       const text = compact(rows[index].text);
@@ -34,7 +36,6 @@ export function orderNutritionValues(result: NutritionLabelResult, lines: OcrLin
         return offset;
       }).filter(offset => offset >= 0);
       if (offsets.length) return index + Math.min(...offsets) / Math.max(1, text.length);
-      if (item.code === 'A001' && item.printedValue && text.includes(compact(item.printedValue))) return index;
     }
     return Number.POSITIVE_INFINITY;
   };
