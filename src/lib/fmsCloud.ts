@@ -7,6 +7,7 @@ import { buildDistributionStock, distributionCollections } from './distributionS
 import type { DistributionStock } from './distribution.types';
 import { readPlans, validatePlan, type DistributionPlan, type PlanItem } from './distributionPlan';
 import { SaveResultUnknownError } from './saveResult';
+import { readMealSuggestion, type MealSuggestionReply } from './mealSuggestion';
 // Same public client configuration as FMS. Never use a service_role/secret key.
 const baseUrl = 'https://aqbmgufdixxhvtmmrwyp.supabase.co';
 const publicKey = 'sb_publishable_AUZp6KJ0LDAaWrBMIS3n_g_PfrKVRAy';
@@ -17,9 +18,9 @@ export function createFmsClient(onExpired: () => void) {
   let refreshing: Promise<string> | undefined;
   const clear = () => { generation++; session = null; refreshing = undefined; };
   const expire = () => { clear(); onExpired(); };
-  async function request(path: string, options: { body?: unknown; token?: string } = {}) {
+  async function request(path: string, options: { body?: unknown; token?: string; timeoutMs?: number } = {}) {
     const requestGeneration = generation;
-    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 25000);
+    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 25000);
     try {
       const response = await fetch(baseUrl + path, {
         method: options.body === undefined ? 'GET' : 'POST', signal: controller.signal,
@@ -28,6 +29,17 @@ export function createFmsClient(onExpired: () => void) {
       });
       const data = await response.json();
       if (!response.ok) {
+        if (path.startsWith('/functions/v1/meal-suggestion')) {
+          const code = String(data?.error ?? '');
+          if (response.status === 404 && !code) throw Error('식단 추천 서버 기능이 아직 배포되지 않았습니다. 관리자에게 확인해 주세요.');
+          if (code === 'SQL_MISSING') throw Error('식단 추천 기능의 SQL이 아직 적용되지 않았습니다. 관리자에게 확인해 주세요.');
+          if (code === 'FMS_RECEIVED_NOT_CHECKED') throw Error('받은 물품을 먼저 확인해 주세요.');
+          if (code === 'FMS_RECIPIENT_NOT_FOUND') throw Error('FMS에서 지원 중인 이용자인지 확인해 주세요.');
+          if (code === 'AI_KEY_MISSING' || code === 'AI_KEY_INVALID') throw Error('식단 추천 AI의 키 설정을 확인해 주세요.');
+          if (code === 'AI_NO_CREDIT') throw Error('AI 사용 크레딧이 부족합니다. 관리자에게 확인해 주세요.');
+          if (code === 'AUTH' || response.status === 401) throw Error('식단 추천 서버에서 로그인을 확인하지 못했습니다. 다시 로그인하거나 관리자에게 확인해 주세요.');
+          throw Error('식단 추천을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+        }
         if (options.token && response.status === 401) { if (generation === requestGeneration) expire(); throw Error('로그인이 만료됐습니다. 다시 로그인해 주세요.'); }
         if (path.startsWith('/auth/')) throw Error('FMS 계정의 이메일과 비밀번호를 확인해 주세요.');
         if (path.endsWith('/fms_set_product_nutrition_mode')) {
@@ -215,6 +227,13 @@ export function createFmsClient(onExpired: () => void) {
     if (generation !== current) throw Error('다시 로그인해 주세요.');
     if (reply?.deleted !== true) throw Error('삭제 결과를 확인하지 못했습니다. 이용자를 다시 선택해 확인해 주세요.');
   }
+  // Only the plan, the person and nutrition per product go out; the server reads the rest itself.
+  async function mealSuggestion(mode: 'preview' | 'suggest', planId: string, recipientId: string, nutrition: Record<string, Record<string, number>>): Promise<MealSuggestionReply> {
+    const jwt = await token(), current = generation;
+    const reply = await request('/functions/v1/meal-suggestion', { token: jwt, body: { mode, planId, recipientId, nutrition }, timeoutMs: mode === 'suggest' ? 120000 : 25000 });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    return readMealSuggestion(reply, mode);
+  }
   async function loadDistributionPlans(): Promise<DistributionPlan[]> {
     const jwt = await token(), current = generation;
     const rows = await request('/rest/v1/rpc/fms_list_distribution_plans', { token: jwt, body: {} });
@@ -239,7 +258,7 @@ export function createFmsClient(onExpired: () => void) {
     if (generation !== current) throw Error('다시 로그인해 주세요.');
     if (reply?.deleted !== id) throw Error('삭제 결과를 확인하지 못했습니다. 배분안 목록을 새로고침해 확인해 주세요.');
   }
-  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadReceivedItems, saveReceivedItems, saveMealRequest, deleteReceivedItems, loadDistributionPlans, saveDistributionPlan, deleteDistributionPlan, clear };
+  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadReceivedItems, saveReceivedItems, saveMealRequest, deleteReceivedItems, mealSuggestion, loadDistributionPlans, saveDistributionPlan, deleteDistributionPlan, clear };
 }
 
 

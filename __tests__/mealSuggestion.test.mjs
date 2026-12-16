@@ -1,0 +1,55 @@
+import './loadTypescript.mjs';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+const { redact, outgoing, readMealPlan, claudeRequest, handle, MODEL } = await import('../supabase/functions/meal-suggestion/index.ts');
+
+const profile = () => ({ age: 79, gender: '여', specialNotes: '당뇨. 연락처 010-1234-5678, 서울시 강남구 역삼로 12길 5, 101동 1203호', memo: '이가 약함 a.b@c.kr',
+  consultations: [{ date: '2026-12-10', note: '혈당 관리 중. 주민번호 470312-2123456' }, { date: '2026-12-01', note: '' }],
+  items: [{ productId: 'p1', name: '즉석밥', unit: '개', quantity: '3', actual: [] }, { productId: 'p2', name: '빵', unit: '개', quantity: '2', actual: [{ name: '단팥빵', quantity: '2' }] }] });
+const plan = { summary: '혈당을 고려한 식단', days: [{ day: '1일차', meals: [{ time: '아침', menu: '즉석밥과 김치', uses: ['즉석밥'], extra: [] }, { time: '간식', menu: ' ', uses: [], extra: [] }] }], cautions: ['단팥빵은 반 개씩'] };
+
+test('phone, resident and card numbers, e-mail and addresses are removed, while dates and amounts stay', () => {
+  const out = redact('전화 02-123-4567 / (02)1234-5678 / 010 1234 5678, 470312-2123456, 1234-5678-9012-3456, 110123456789, x@y.com, 부산광역시 해운대구 우동 1408, 행복로 25번길 3, 2026-12-01 방문, 쌀 2kg 3개, 하루 2회');
+  for (const leak of ['4567', '5678', '2123456', '9012', '123456789', 'x@y', '해운대구 우동 1408', '행복로 25']) assert.equal(out.includes(leak), false, leak);
+  for (const kept of ['2026-12-01 방문', '쌀 2kg 3개', '하루 2회']) assert.ok(out.includes(kept), kept);
+});
+test('only age, gender, notes, consultations and received items are sent, without any identifier', () => {
+  const data = outgoing({ ...profile(), name: '김영희', residentNumber: '470312-2123456', phone: '010-1', id: 'u1' }, { p1: { A001: 300, A009: 5.04, A002: 10 } });
+  assert.deepEqual(Object.keys(data).sort(), ['age', 'consultations', 'gender', 'items', 'memo', 'specialNotes']);
+  const text = JSON.stringify(data);
+  for (const leak of ['김영희', 'u1', '470312', '010-', '역삼로', '1203호', 'a.b@c']) assert.equal(text.includes(leak), false, leak);
+  assert.equal(data.age, 79); assert.equal(data.gender, '여'); assert.equal(data.consultations.length, 1);
+  assert.deepEqual(data.items[0].perUnit, { '열량(kcal)': 300, '단백질(g)': 5, '나트륨(mg)': 10 }); assert.deepEqual(data.items[1].parts, ['단팥빵 2개']);
+  assert.equal(outgoing({ ...profile(), age: 300, gender: 'x' }, {}).age, null);
+  const request = claudeRequest(data); assert.equal(request.model, MODEL); assert.equal(request.tool_choice.name, 'meal_plan');
+  assert.ok(request.messages[0].content.includes('즉석밥 3개')); assert.equal(request.messages[0].content.includes('김영희'), false);
+});
+test("Claude's answer is checked and trimmed; an empty or malformed answer is rejected", () => {
+  const read = readMealPlan(plan); assert.equal(read.days[0].meals.length, 1); assert.equal(read.days[0].meals[0].time, '아침');
+  for (const bad of [null, {}, { summary: 'x', days: [] }, { summary: 'x', days: [{ day: '1', meals: [] }] }]) assert.throws(() => readMealPlan(bad), /AI_ANSWER_INVALID/);
+});
+test('the server reads the profile with the caller login, previews without calling Claude, and keeps the key on the server', async () => {
+  const calls = [];
+  const send = async (url, options) => { calls.push([url, options]); return url.includes('anthropic') ? new Response(JSON.stringify({ content: [{ type: 'tool_use', name: 'meal_plan', input: plan }] })) : new Response(JSON.stringify(profile())); };
+  const env = name => ({ SUPABASE_URL: 'https://x.supabase.co', ANTHROPIC_API_KEY: 'secret-key' })[name];
+  const call = (mode, extra = {}) => handle(new Request('https://f/meal', { method: 'POST', headers: { Authorization: 'Bearer user-jwt', apikey: 'pub' }, body: JSON.stringify({ mode, planId: 'plan', recipientId: 'u1', nutrition: {}, ...extra }) }), env, send);
+  const preview = await (await call('preview')).json();
+  assert.equal(calls.length, 1); assert.equal(calls[0][0], 'https://x.supabase.co/rest/v1/rpc/fms_meal_profile'); assert.equal(calls[0][1].headers.Authorization, 'Bearer user-jwt');
+  assert.deepEqual(JSON.parse(calls[0][1].body), { p_plan_id: 'plan', p_recipient_id: 'u1' }); assert.equal(preview.outgoing.age, 79); assert.equal(preview.plan, undefined);
+  const suggested = await (await call('suggest')).json();
+  assert.equal(calls[2][0], 'https://api.anthropic.com/v1/messages'); assert.equal(calls[2][1].headers['x-api-key'], 'secret-key');
+  assert.equal(JSON.stringify(suggested).includes('secret-key'), false); assert.equal(suggested.plan.summary, '혈당을 고려한 식단');
+  assert.equal((await call('other')).status, 400);
+  const noKey = await handle(new Request('https://f', { method: 'POST', body: JSON.stringify({ mode: 'suggest', planId: 'p', recipientId: 'u' }) }), name => name === 'SUPABASE_URL' ? 'https://x' : undefined, send);
+  assert.deepEqual(await noKey.json(), { error: 'AI_KEY_MISSING' });
+  const notChecked = await handle(new Request('https://f', { method: 'POST', body: JSON.stringify({ mode: 'preview', planId: 'p', recipientId: 'u' }) }), env, async () => new Response(JSON.stringify({ message: 'FMS_RECEIVED_NOT_CHECKED' }), { status: 404 }));
+  assert.deepEqual(await notChecked.json(), { error: 'FMS_RECEIVED_NOT_CHECKED' });
+});
+const { readMealSuggestion } = await import('../src/lib/mealSuggestion.ts');
+test('the app accepts only a well-formed preview or meal plan', () => {
+  const outgoing = { age: null, gender: null, specialNotes: '', memo: '', consultations: [], items: [{ name: '빵', unit: '개', quantity: '1', parts: [], perUnit: {} }] };
+  assert.deepEqual(readMealSuggestion({ outgoing }, 'preview'), { outgoing });
+  assert.throws(() => readMealSuggestion({ outgoing }, 'suggest'), /형식/);
+  assert.equal(readMealSuggestion({ outgoing, plan: { summary: 's', days: [{ day: '1일차', meals: [{ time: '아침', menu: 'm', uses: [], extra: [] }] }], cautions: [] } }, 'suggest').plan.summary, 's');
+  assert.throws(() => readMealSuggestion({ outgoing: { ...outgoing, items: [{ name: 1 }] } }, 'preview'), /형식/);
+});

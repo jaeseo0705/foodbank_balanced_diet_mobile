@@ -9,6 +9,8 @@ import type { PublicFood } from '../lib/publicFood';
 import { actualSummary, estimateActual, itemsFromPlan, leftOut, MAX_ACTUAL, needsActual, referenceWeight, trimReceived, unnamedQuantity, validateActual, validateReceived, type ActualItem, type ReceivedItem, type ReceivedRecord, type Recipient } from '../lib/receivedItems';
 import { colors, radius } from '../theme';
 import { FoodSearchScreen } from './FoodSearchScreen';
+import { MealSuggestionScreen } from './MealSuggestionScreen';
+import { nutritionFor } from '../lib/mealSuggestion';
 
 const message = (reason: unknown) => reason instanceof Error ? reason.message : '처리하지 못했습니다. 다시 시도해 주세요.';
 
@@ -18,7 +20,7 @@ export function ReceivedItemsScreen({ plan, recipient, saved, onClose }: { plan:
   // A person only on the request list has no checked items yet: start from the plan.
   const confirmed = !!saved?.items.length;
   const [items, setItems] = useState<ReceivedItem[]>(() => confirmed ? saved!.items : itemsFromPlan(plan));
-  const [view, setView] = useState<{ name: 'list' | 'add' } | { name: 'actual'; productId: string }>({ name: 'list' });
+  const [view, setView] = useState<{ name: 'list' | 'add' | 'suggest' } | { name: 'actual'; productId: string }>({ name: 'list' });
   const [stock, setStock] = useState<DistributionStock>(), [stockError, setStockError] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [dialog, setDialog] = useState<'leave' | 'delete'>();
   const working = useRef(false), active = useRef(true);
@@ -33,12 +35,13 @@ export function ReceivedItemsScreen({ plan, recipient, saved, onClose }: { plan:
   const candidates = useMemo(() => stock ? planCandidates(stock, plan.date) : [], [stock, plan.date]);
   const products = useMemo(() => new Map(stock?.products.map(product => [product.id, product])), [stock]);
   const removed = leftOut(plan, items);
+  const nutrition = useMemo(() => nutritionFor(items, products), [items, products]);
   const leave = useCallback(() => {
     if (working.current) return;
     if (dirty) setDialog('leave'); else onClose(false);
   }, [dirty, onClose]);
   useEffect(() => {
-    if (view.name === 'actual') return;
+    if (view.name === 'actual' || view.name === 'suggest') return;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { if (view.name === 'add') setView({ name: 'list' }); else leave(); return true; });
     return () => subscription.remove();
   }, [view, leave]);
@@ -54,12 +57,16 @@ export function ReceivedItemsScreen({ plan, recipient, saved, onClose }: { plan:
 
   if (view.name === 'add') return <AddProducts stockReady={!!stock} stockError={stockError} onRetry={() => { void load(); }} candidates={candidates} items={items} onBack={() => setView({ name: 'list' })}
     onAdd={added => { setItems(rows => [...rows, ...added.map(({ productId, name, unit, quantity }) => ({ productId, name, unit, quantity, actual: [] }))]); setError(''); setView({ name: 'list' }); }} />;
+  if (view.name === 'suggest') return <MealSuggestionScreen plan={plan} recipient={recipient} nutrition={nutrition} onBack={() => setView({ name: 'list' })} />;
   const open = view.name === 'actual' ? items.find(item => item.productId === view.productId) : undefined;
   if (open) return <ActualItems item={open} recipient={recipient} onBack={() => setView({ name: 'list' })} onSave={actual => { change(open.productId, { actual }); setView({ name: 'list' }); }} />;
 
   return <Frame title="받은 물품 확인" onBack={leave} testID="received-screen"
     right={confirmed && <Pressable testID="received-delete" accessibilityRole="button" accessibilityLabel="받은 물품 확인 삭제" disabled={busy} onPress={() => setDialog('delete')} style={[shared.headerButton, shared.right]}><Text style={[shared.link, shared.danger]}>삭제</Text></Pressable>}
-    bottom={<>{!!error && <Text testID="received-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}<Primary testID="received-confirm" label={busy ? '저장 중…' : '확인 완료'} disabled={busy || !items.length || (confirmed && !dirty)} onPress={() => { void save(); }} /></>}>
+    bottom={<>{!!error && <Text testID="received-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}{confirmed && !dirty
+      // Checked and saved: the next step is the meal suggestion.
+      ? <Primary testID="received-suggest" label={stock ? '식단 추천 받기' : '물품 정보 불러오는 중…'} disabled={busy || !stock} onPress={() => setView({ name: 'suggest' })} />
+      : <Primary testID="received-confirm" label={busy ? '저장 중…' : '확인 완료'} disabled={busy || !items.length} onPress={() => { void save(); }} />}</>}>
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={shared.scroll}>
       <View><Text style={styles.person}>{recipient.name}</Text><Text style={shared.body}>{planDay(plan.date)} 배분안</Text></View>
       <View style={shared.section}><Text style={shared.sectionTitle}>받은 물품</Text><Text style={shared.body}>{items.length}개</Text></View>

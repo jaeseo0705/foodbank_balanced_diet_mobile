@@ -53,7 +53,7 @@ test('the plan is prefilled, staff take out, put back and add, and the confirmed
   await press('received-confirm');
   expect(client.saveReceivedItems.mock.calls[0]).toEqual([ids.past, 'p1', 1, [{ productId: 'rice', name: '즉석밥', unit: '개', quantity: '2', actual: [] }, { productId: 'tuna', name: '참치', unit: '캔', quantity: '1', actual: [] }]]);
   expect(shown('meal-person-p1')).toContain('물품 확인함'); expect(shown('meal-person-p2')).not.toContain('물품 확인함');
-  await press('meal-person-p1'); expect(byId('received-quantity-rice').props.value).toBe('2'); expect(shown('received-removed')).toContain('빵'); expect(byId('received-confirm').props.disabled).toBe(true);
+  await press('meal-person-p1'); expect(byId('received-quantity-rice').props.value).toBe('2'); expect(shown('received-removed')).toContain('빵'); expect(byId('received-confirm')).toBeUndefined(); expect(byId('received-suggest')).toBeDefined();
 });
 
 test('an unspecific product can be recorded as the breads that were really received', async () => {
@@ -89,4 +89,14 @@ test('load and save failures keep what was entered and can be retried', async ()
   client.loadReceivedItems.mockRejectedValueOnce(new Error('받은 물품 확인 기능의 SQL이 아직 적용되지 않았습니다.')); await press('meal-refresh'); expect(shown('plan-stock-error')).toContain('SQL'); await press('plan-stock-retry');
   client.saveReceivedItems.mockRejectedValueOnce(new Error('인터넷 연결을 확인해 주세요.')); await press('meal-person-p1'); await press('received-remove-bread'); await press('received-confirm');
   expect(shown('received-error')).toContain('인터넷'); expect(shown('received-removed')).toContain('빵'); await press('received-confirm'); expect(byId('meal-screen')).toBeDefined();
+});
+
+test('after the received items are saved, staff see what will be sent to the AI before asking for meals', async () => {
+  client.mealSuggestion = jest.fn(async (mode) => ({ outgoing: { age: 79, gender: '여', specialNotes: '혈당 관리', memo: '', consultations: [{ date: '2026-12-10', note: '밥을 잘 못 드심' }], items: [{ name: '즉석밥', unit: '개', quantity: '3', parts: [], perUnit: {} }] },
+    ...(mode === 'suggest' ? { plan: { summary: '혈당을 고려했습니다.', days: [{ day: '1일차', meals: [{ time: '아침', menu: '즉석밥과 김치', uses: ['즉석밥'], extra: [] }] }], cautions: ['단 음식은 조금만'] } } : {}) }));
+  await press('meal-person-p1'); await press('received-confirm'); await press('meal-person-p1'); await press('received-suggest');
+  expect(client.mealSuggestion).toHaveBeenCalledWith('preview', ids.past, 'p1', expect.any(Object)); expect(shown('meal-outgoing')).toContain('79세'); expect(shown('meal-outgoing')).toContain('혈당 관리');
+  expect(byId('meal-suggest-result')).toBeUndefined(); await press('meal-suggest');
+  expect(client.mealSuggestion).toHaveBeenLastCalledWith('suggest', ids.past, 'p1', expect.any(Object)); expect(shown('meal-suggest-result')).toContain('즉석밥과 김치'); expect(shown('meal-suggest-result')).toContain('단 음식은 조금만');
+  await press('back-button'); await press('received-suggest'); client.mealSuggestion.mockRejectedValueOnce(new Error('식단 추천을 받지 못했습니다.')); await press('meal-suggest'); expect(shown('meal-suggest-error')).toContain('받지 못했습니다');
 });
