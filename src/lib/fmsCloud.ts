@@ -38,7 +38,9 @@ export function createFmsClient(onExpired: () => void) {
           if (code === 'AI_KEY_MISSING' || code === 'AI_KEY_INVALID') throw Error('식단 추천 AI의 키 설정을 확인해 주세요.');
           if (code === 'AI_NO_CREDIT') throw Error('AI 사용 크레딧이 부족합니다. 관리자에게 확인해 주세요.');
           if (code === 'AUTH' || response.status === 401) throw Error('식단 추천 서버에서 로그인을 확인하지 못했습니다. 다시 로그인하거나 관리자에게 확인해 주세요.');
-          throw Error('식단 추천을 받지 못했습니다. 잠시 뒤 다시 시도해 주세요.');
+          // The reason code helps find the cause in the server log; it holds no personal data.
+          const reasons: Record<string, string> = { AI_FAILED: 'AI 응답 오류', AI_ANSWER_INVALID: 'AI 답 형식 오류', PROFILE: '이용자 정보 읽기 오류', INVALID: '요청 형식 오류' };
+          throw Error(`식단 추천을 받지 못했습니다. 잠시 후 다시 시도해 주세요. (${reasons[code] ?? `서버 오류 ${response.status}`}${code && !reasons[code] ? ` ${code}` : ''})`);
         }
         if (options.token && response.status === 401) { if (generation === requestGeneration) expire(); throw Error('로그인이 만료됐습니다. 다시 로그인해 주세요.'); }
         if (path.startsWith('/auth/')) throw Error('FMS 계정의 이메일과 비밀번호를 확인해 주세요.');

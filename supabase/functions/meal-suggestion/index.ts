@@ -108,7 +108,7 @@ export function claudeRequest(data: Outgoing) {
     `상담내용:${data.consultations.length ? '\n' + data.consultations.map(row => `- ${row.date ? row.date + ' ' : ''}${row.note}`).join('\n') : ' 없음'}`,
     `받은 식품:\n${data.items.map(item => `- ${item.name} ${item.quantity}${item.unit}${item.parts.length ? ` (실제: ${item.parts.join(', ')})` : ''}${Object.keys(item.perUnit).length ? ` / 1${item.unit}당 ${Object.entries(item.perUnit).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}`).join('\n')}`,
   ];
-  return { model: MODEL, max_tokens: 4000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: TOOL.name },
+  return { model: MODEL, max_tokens: 8000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'tool', name: TOOL.name },
     messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 ${DAYS}일 식단을 meal_plan 도구로 제안해 주세요.` }] };
 }
 
@@ -133,6 +133,7 @@ export async function handle(request: Request, env: (name: string) => string | u
     if (profileResponse.status === 401 || message === 'FMS_AUTH_REQUIRED') return reply({ error: 'AUTH' }, 401);
     if (message.startsWith('FMS_')) return reply({ error: message }, 404);
     if (profile?.code === 'PGRST202' || profileResponse.status === 404) return reply({ error: 'SQL_MISSING' }, 404);
+    console.error('profile failed', profileResponse.status, profile?.code ?? '', message.slice(0, 200));
     return reply({ error: 'PROFILE' }, 502);
   }
   const data = outgoing(profile as Profile, body.nutrition && typeof body.nutrition === 'object' ? body.nutrition : {});
@@ -144,13 +145,18 @@ export async function handle(request: Request, env: (name: string) => string | u
     body: JSON.stringify(claudeRequest(data)),
   });
   const result = await answer.json().catch(() => null);
+  // Only the status and Claude's error type are logged, never what was sent.
+  if (!answer.ok) console.error('claude failed', answer.status, result?.error?.type ?? '', String(result?.error?.message ?? '').slice(0, 300));
   if (!answer.ok) return reply({ error: answer.status === 401 ? 'AI_KEY_INVALID' : answer.status === 400 && /credit/i.test(JSON.stringify(result)) ? 'AI_NO_CREDIT' : 'AI_FAILED' }, 502);
   try {
     const block = (result?.content ?? []).find((part: { type?: string; name?: string }) => part.type === 'tool_use' && part.name === TOOL.name);
     return reply({ outgoing: data, plan: readMealPlan(block?.input) });
-  } catch { return reply({ error: 'AI_ANSWER_INVALID' }, 502); }
+  } catch { console.error('claude answer invalid', result?.stop_reason ?? ''); return reply({ error: 'AI_ANSWER_INVALID' }, 502); }
 }
 
 // Only in the Supabase runtime; tests import the functions above without starting a server.
 const runtime = (globalThis as { Deno?: { serve: (handler: (request: Request) => Promise<Response>) => void; env: { get: (name: string) => string | undefined } } }).Deno;
-if (runtime) runtime.serve(request => handle(request, name => runtime.env.get(name)));
+if (runtime) runtime.serve(async request => {
+  try { return await handle(request, name => runtime.env.get(name)); }
+  catch (error) { console.error('meal-suggestion crashed', error instanceof Error ? error.message : String(error)); return reply({ error: 'CRASH' }, 500); }
+});
