@@ -69,7 +69,7 @@ const { mealPlanHtml } = await import('../src/lib/mealPrint.ts');
 test('the printable page has large letters, the meals and nothing that was sent to the AI; text is escaped', () => {
   const html = mealPlanHtml(readMealPlan(plan), '김<b>영희</b> & 이', '12월 18일 (금)');
   assert.ok(html.includes('이렇게 먹으면 좋아요')); assert.ok(html.includes('김&lt;b&gt;영희&lt;/b&gt; &amp; 이 님')); assert.equal(html.includes('혈당을 고려한 식단'), false); assert.ok(html.includes('즉석밥과 김치')); assert.ok(html.includes('단팥빵은 반 개씩'));
-  assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고|약 시간/.test(html), false); assert.ok(html.includes('1일</th>')); assert.ok(html.includes('남는 것: 퍼플 3개'));
+  assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고|약 시간/.test(html), false); assert.equal(html.includes('<table'), false); assert.ok(html.includes('남는 식품: 퍼플 3개')); assert.ok(html.indexOf('주의할 점') < html.indexOf('1일차'));
 });
 test('a plan that repeats the same menu is flagged for staff', () => {
   const m = (time, menu) => ({ time, short: menu, menu, uses: [menu], extra: [], steps: [] });

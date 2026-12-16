@@ -58,11 +58,6 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
       {busy && !result && <View style={styles.waiting}><ActivityIndicator color={colors.primary} /><Text style={shared.body}>AI가 식단을 만들고 있습니다.</Text></View>}
       {/* Shown to the person, many of them older: the same order and large letters as the printed page. */}
       {result && <View testID="meal-suggest-result" style={styles.result}>
-        <Text lineBreakStrategyIOS="hangul-word" style={[big.sub, styles.count]}>받은 식품으로 {result.days.length}일 식단{result.leftovers.length ? ` · 남는 것: ${result.leftovers.join(', ')}` : ''}</Text>
-        <View testID="meal-table" style={styles.table}>
-          {[['', '아침', '점심', '저녁'], ...result.days.map((day, i) => [`${i + 1}일`, ...['아침', '점심', '저녁'].map(time => day.meals.find(meal => meal.time === time)?.short ?? '')])].map((row, r) =>
-            <View key={r} style={styles.tableRow}>{row.map((text, c) => <Text key={c} style={[big.cell, c === 0 && styles.firstCell, (r === 0 || c === 0) && styles.headCell]}>{text}</Text>)}</View>)}
-        </View>
         {!!result.cautions.length && <View style={styles.cautions}><Text style={big.day}>주의할 점</Text>{result.cautions.map((c, i) => <View key={i}><Text lineBreakStrategyIOS="hangul-word" style={[big.body, styles.bold]}>{c.title}</Text>{!!c.reason && <Text lineBreakStrategyIOS="hangul-word" style={[big.body, styles.reason]}>{c.reason}</Text>}</View>)}</View>}
         {result.days.map(day => <View key={day.day} style={styles.day}>
           <Text style={[big.day, styles.dayTitle]}>{day.day}</Text>
@@ -74,6 +69,7 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
             {!!meal.tip && <Text lineBreakStrategyIOS="hangul-word" style={big.sub}>· {meal.tip}</Text>}
           </View>)}
         </View>)}
+        {!!result.leftovers.length && <Text lineBreakStrategyIOS="hangul-word" style={big.sub}>남는 식품: {result.leftovers.join(', ')}</Text>}
         {!!result.staffNotes.length && <View testID="meal-staff-notes" style={styles.staff}><Text style={shared.subheading}>담당자 참고 (인쇄되지 않음)</Text>{result.staffNotes.map((note, i) => <Text key={i} style={shared.body}>· {note}</Text>)}</View>}
         <Text style={shared.note}>AI가 제안한 식단입니다. 몸에 맞지 않거나 치료 중인 병이 있으면 의사와 상의하세요.</Text>
       </View>}

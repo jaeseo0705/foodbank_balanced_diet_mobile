@@ -5,16 +5,6 @@ import type { MealPlan } from './mealSuggestion';
 // Only the person's name, the plan date and the meals are printed; staff notes and what was sent to the AI are not.
 // Drawings are always inside the same unbreakable block as text, so a page never holds a drawing alone.
 const escape = (text: string) => text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-/** At most this many cautions fit on the first page under a table of this many days. */
-export const firstPageCautions = (days: number) => days <= 5 ? 3 : 0;
-/** Leftovers on page 1 are kept to about two lines; the rest is counted. */
-export function coverLeftovers(items: string[]): string {
-  const shown: string[] = [];
-  for (const item of items) { if ([...shown, item].join(', ').length > 34) break; shown.push(item); }
-  if (!shown.length && items.length) shown.push(items[0].slice(0, 30));
-  return shown.join(', ') + (items.length > shown.length ? ` 외 ${items.length - shown.length}개` : '');
-}
-
 // Original line drawing: layered mountains, firs and a river, in light greys.
 const landscape = `<svg class="scene" viewBox="0 0 300 104" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
 <rect width="300" height="104" fill="#f4f4f4"/>
@@ -28,13 +18,8 @@ const landscape = `<svg class="scene" viewBox="0 0 300 104" preserveAspectRatio=
 const ridge = `<svg class="ridge" viewBox="0 0 300 22" preserveAspectRatio="none" aria-hidden="true"><rect width="300" height="22" fill="#f4f4f4"/><path d="M0 20 L50 8 L90 17 L140 4 L190 15 L240 6 L300 16 V22 H0 Z" fill="#d4d4d4"/></svg>`;
 
 export function mealPlanHtml(plan: MealPlan, person: string, planDate: string): string {
-  const times = ['아침', '점심', '저녁'];
-  const cell = (day: MealPlan['days'][number], time: string) => escape(day.meals.find(meal => meal.time === time)?.short ?? '');
-  const table = `<table class="grid"><tr><th class="corner"></th>${times.map(t => `<th>${t}</th>`).join('')}</tr>${plan.days.map((day, i) =>
-    `<tr><th>${i + 1}일</th>${times.map(t => `<td>${cell(day, t)}</td>`).join('')}</tr>`).join('')}</table>`;
   // Bold action on its own line, the reason under it: the line always breaks in the same place.
   const caution = (c: MealPlan['cautions'][number]) => `<div class="caution"><b>${escape(c.title)}</b>${c.reason ? `<span>${escape(c.reason)}</span>` : ''}</div>`;
-  const first = plan.cautions.slice(0, firstPageCautions(plan.days.length)), rest = plan.cautions.slice(first.length);
   const details = plan.days.map(day => `<section class="day"><h2>${escape(day.day)}</h2>${day.meals.map(meal => `<div class="meal">
     <div class="menu"><span class="time">${escape(meal.time)}</span>${escape(meal.menu)}</div>
     ${meal.uses.length ? `<div class="line">받은 식품: ${escape(meal.uses.join(', '))}</div>` : ''}
@@ -53,10 +38,6 @@ export function mealPlanHtml(plan: MealPlan, person: string, planDate: string): 
   .plaque { display: inline-block; background: #fff; border: 2.5pt solid #111; border-radius: 6mm; padding: 2mm 9mm; font-size: 34pt; font-weight: 700; letter-spacing: 1pt; line-height: 1.25; }
   .who { display: inline-block; background: #fff; border-radius: 3mm; padding: 0.5mm 4mm; margin-top: 2.5mm; font-size: 17pt; }
   .body { padding: 4mm 3mm 0; display: flex; flex-direction: column; gap: 3.5mm; }
-  .count { text-align: center; background: #efefef; border-radius: 2mm; padding: 1.5mm 3mm; font-size: 17pt; }
-  .grid { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .grid th, .grid td { border: 1.2pt solid #444; padding: 2.2mm 1mm; text-align: center; font-size: 20pt; font-weight: 400; line-height: 1.25; }
-  .grid th { background: #ececec; font-weight: 700; } .grid .corner { width: 15%; }
   .cautions { border: 2pt solid #111; border-radius: 3mm; padding: 2mm 4mm; page-break-inside: avoid; break-inside: avoid; } .cautions h3 { margin: 0 0 1mm; font-size: 19pt; }
   .caution { font-size: 19pt; line-height: 1.4; margin-bottom: 1.5mm; } .caution b { display: block; font-weight: 700; } .caution span { display: block; padding-left: 4mm; }
   .details { } .ridge { display: block; width: 100%; height: 9mm; margin-bottom: 4mm; }
@@ -65,19 +46,17 @@ export function mealPlanHtml(plan: MealPlan, person: string, planDate: string): 
   .meal { border: 1.2pt solid #444; border-radius: 2.5mm; padding: 2mm 4mm; margin-bottom: 2.5mm; page-break-inside: avoid; }
   .menu { font-size: 22pt; font-weight: 700; } .time { display: inline-block; border: 1.5pt solid #111; border-radius: 4mm; padding: 0 3mm; margin-right: 3mm; font-size: 17pt; }
   .line { font-size: 19pt; } .step { white-space: nowrap; }
-  .more { margin-top: 2mm; } .note { font-size: 13pt; color: #333; margin-top: 4mm; }
+  .left { margin-top: 2mm; } .note { font-size: 13pt; color: #333; margin-top: 4mm; }
   </style></head><body>
   <section class="cover">
     <div class="head">${landscape}<div class="title"><div class="plaque">이렇게 먹으면 좋아요</div><br><div class="who">${escape(person)} 님 · ${escape(planDate)} 배분</div></div></div>
     <div class="body">
-      <div class="count">받은 식품으로 <b>${plan.days.length}일</b> 식단${plan.leftovers.length ? ` · 남는 것: ${escape(coverLeftovers(plan.leftovers))}` : ''}</div>
-      ${table}
-      ${first.length ? `<div class="cautions"><h3>주의할 점</h3>${first.map(caution).join('')}</div>` : ''}
+      ${plan.cautions.length ? `<div class="cautions"><h3>주의할 점</h3>${plan.cautions.map(caution).join('')}</div>` : ''}
     </div>
   </section>
   <section class="details">
-    ${!first.length && rest.length ? `<div class="keep">${ridge}<div class="cautions" style="margin-bottom:6mm"><h3>주의할 점</h3>${rest.map(caution).join('')}</div></div>${details}` : details.replace('<section class="day">', `<section class="day">${ridge}`)}
-    ${first.length && rest.length ? `<div class="cautions more"><h3>더 주의할 점</h3>${rest.map(caution).join('')}</div>` : ''}
+    ${details.replace('<section class="day">', `<section class="day">${ridge}`)}
+    ${plan.leftovers.length ? `<div class="line left">남는 식품: ${escape(plan.leftovers.join(', '))}</div>` : ''}
     <div class="note">AI가 제안한 식단입니다. 몸에 맞지 않거나 치료 중인 병이 있으면 의사와 상의하세요.</div>
   </section>
   </body></html>`;
