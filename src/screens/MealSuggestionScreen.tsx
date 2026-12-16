@@ -55,7 +55,7 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
         <Text style={shared.note}>AI가 만든 제안입니다. 직원이 확인한 뒤 안내해 주세요. 의료적인 판단을 대신하지 않습니다.</Text>
       </View>}
       <View style={shared.section}><Text style={shared.sectionTitle}>AI에 보내는 내용</Text></View>
-      <Text style={shared.note}>이름, 주민등록번호, 전화번호, 주소는 보내지 않습니다. 메모 속 이름·연락처·주소는 지운 뒤 보냅니다.</Text>
+      <Text style={shared.note}>이름, 주민등록번호, 전화번호, 주소는 보내지 않습니다. 메모 속 이름·연락처·주소는 삭제 후 보냅니다.</Text>
       <View testID="meal-outgoing" style={styles.card}>
         <Row label="나이" value={outgoing.age === null ? '정보 없음' : `${outgoing.age}세 (출생연도 기준)`} />
         <Row label="성별" value={outgoing.gender ?? '정보 없음'} />
