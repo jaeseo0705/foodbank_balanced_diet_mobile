@@ -22,7 +22,7 @@ test('only age, gender, notes, consultations and received items are sent, withou
   assert.equal(data.age, 79); assert.equal(data.gender, '여'); assert.equal(data.consultations.length, 1);
   assert.deepEqual(data.items[0].perUnit, { '열량(kcal)': 300, '단백질(g)': 5, '나트륨(mg)': 10 }); assert.deepEqual(data.items[1].parts, ['단팥빵 2개']);
   assert.equal(outgoing({ ...profile(), age: 300, gender: 'x' }, {}).age, null);
-  const request = claudeRequest(data); assert.equal(request.model, MODEL); assert.deepEqual(request.tool_choice, { type: 'auto' }); assert.equal(request.tools[0].name, 'meal_plan');
+  const request = claudeRequest(data); assert.equal(request.model, MODEL); assert.deepEqual(request.tool_choice, { type: 'auto' }); assert.deepEqual(request.thinking, { type: 'between_tools' }); assert.equal(request.max_tokens, 16000); assert.equal(request.tools[0].name, 'meal_plan');
   assert.ok(request.messages[0].content.includes('즉석밥 3개')); assert.equal(request.messages[0].content.includes('김영희'), false);
 });
 test("Claude's answer is checked and trimmed; an empty or malformed answer is rejected", () => {

@@ -175,7 +175,9 @@ export function claudeRequest(data: Outgoing) {
     `상담내용:${data.consultations.length ? '\n' + data.consultations.map(row => `- ${row.date ? row.date + ' ' : ''}${row.note}`).join('\n') : ' 없음'}`,
     `받은 식품:\n${data.items.map(item => `- ${item.name} ${item.quantity}${item.unit}${item.parts.length ? ` (실제: ${item.parts.join(', ')})` : ''}${Object.keys(item.perUnit).length ? ` / 1${item.unit}당 ${Object.entries(item.perUnit).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}`).join('\n')}`,
   ];
-  return { model: MODEL, max_tokens: 12000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
+  // Up-front thinking is off: with it on, Sonnet 5.5 spent most of the output limit thinking and the plan was cut off.
+  // The checks after the answer (repeats, food not received, missing cautions) catch rules it misses.
+  return { model: MODEL, max_tokens: 16000, thinking: { type: 'between_tools' }, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 식단을 제안해 주세요. 며칠치인지는 받은 식품의 양을 보고 정하세요(최대 ${MAX_DAYS}일). 답은 반드시 meal_plan 도구 하나로만 주세요.` }] };
 }
 
