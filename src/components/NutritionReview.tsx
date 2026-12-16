@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, radius } from '../theme';
 import type { OcrLine } from '../lib/ocr.types';
 import type { NutritionLabelResult, NutritionValue } from '../lib/nutrition.types';
@@ -69,6 +70,12 @@ function ValueRow({ item, part, id, value, locked, status, onConfirm, operator, 
       </Modal>
     </View>
   );
+}
+
+/** Shown only after the product was really saved; failures and unknown results have no mark. */
+function DoneMark() {
+  return <Svg width={56} height={56} viewBox="0 0 56 56"><Circle cx={28} cy={28} r={28} fill={colors.primary} />
+    <Path d="M17 29l8 8 15-17" fill="none" stroke={colors.background} strokeWidth={4.5} strokeLinecap="round" strokeLinejoin="round" /></Svg>;
 }
 
 function Option({ id, label, tag, onPress }: { id: string; label: string; tag?: string; onPress: () => void }) {
@@ -293,7 +300,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           <TextInput placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
             placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
         </View>}
-        {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>사진이 기울었습니다. 함량을 포장지와 비교하거나 다시 촬영해 주세요.</Text>}
+        {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>이름과 함량의 줄이 맞지 않아 비워 두었습니다. 표를 평평하게 펴고 다시 촬영해 주세요.</Text>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
         {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
         {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
@@ -374,7 +381,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
       </Modal>
       <Modal visible={checkOpen} transparent animationType="fade" onRequestClose={() => setCheckOpen(false)}>
         <View style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-check-dialog">
-          <Text accessibilityRole="header" style={styles.title}>등록 전 확인</Text>
+          <Text accessibilityRole="header" style={[styles.title, styles.centered]}>{action} 전 확인</Text>
           {(unchecked.length > 0 || !basisConfirmed) && <View style={styles.checkGroup}>
             <Text style={styles.body}>포장지와 비교해 주세요.</Text>
             {!basisConfirmed && <Text style={styles.checkItem}>기준: {basisText}{packageQuantity ? ` (총 내용량 ${packageQuantity} ${packageUnit})` : ''}</Text>}
@@ -385,16 +392,17 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
             <Text style={styles.checkItem}>{blanks.map(item => item.name).join(', ')}</Text>
           </View>}
           <View style={styles.checkActions}>
-            <Pressable testID="nutrition-check-back" accessibilityRole="button" onPress={() => setCheckOpen(false)} style={styles.edit}><Text style={styles.editText}>돌아가기</Text></Pressable>
-            <Pressable testID="nutrition-check-register" accessibilityRole="button" onPress={() => { setCheckOpen(false); return register(true); }} style={styles.edit}><Text style={styles.editText}>이대로 등록</Text></Pressable>
+            <Pressable testID="nutrition-check-back" accessibilityRole="button" onPress={() => setCheckOpen(false)} style={({ pressed }) => [styles.dialogMain, styles.dialogSecond, styles.dialogHalf, pressed && { opacity: 0.8 }]}><Text style={styles.dialogSecondText}>돌아가기</Text></Pressable>
+            <Pressable testID="nutrition-check-register" accessibilityRole="button" onPress={() => { setCheckOpen(false); return register(true); }} style={({ pressed }) => [styles.dialogMain, styles.dialogHalf, pressed && { opacity: 0.8 }]}><Text style={styles.dialogMainText}>{initialRegistration ? '이대로 저장' : '이대로 등록'}</Text></Pressable>
           </View>
         </View></View>
       </Modal>
       <Modal visible={!!notice} transparent animationType="fade" onRequestClose={closeRegistrationNotice}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-register-notice">
-          <Text accessibilityRole="header" testID="nutrition-registration-title" style={styles.title}>{notice?.title}</Text>
-          <Text testID="nutrition-registration-message" style={notice?.done ? styles.checkItem : styles.body}>{notice?.message}</Text>
-          <Pressable testID="nutrition-register-close" accessibilityRole="button" accessibilityLabel="확인" onPress={closeRegistrationNotice} style={styles.edit}><Text style={styles.editText}>확인</Text></Pressable>
+          {notice?.done && <View testID="nutrition-done-mark" style={styles.doneMark} accessible={false}><DoneMark /></View>}
+          <Text accessibilityRole="header" testID="nutrition-registration-title" style={[styles.title, styles.centered]}>{notice?.title}</Text>
+          <Text testID="nutrition-registration-message" style={[styles.body, styles.centered]}>{notice?.message}</Text>
+          <Pressable testID="nutrition-register-close" accessibilityRole="button" accessibilityLabel="확인" onPress={closeRegistrationNotice} style={({ pressed }) => [styles.dialogMain, pressed && { opacity: 0.8 }]}><Text style={styles.dialogMainText}>확인</Text></Pressable>
         </View></KeyboardAvoidingView>
       </Modal>
     </View>
@@ -436,7 +444,14 @@ const styles = StyleSheet.create({
   confirm: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, paddingHorizontal: 14 },
   checkGroup: { gap: 4 },
   checkItem: { color: colors.text, fontSize: 17, lineHeight: 26, fontWeight: '700' },
-  checkActions: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  checkActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  centered: { textAlign: 'center' },
+  doneMark: { alignItems: 'center' },
+  dialogMain: { minHeight: 52, marginTop: 4, borderRadius: radius.control, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  dialogMainText: { color: colors.background, fontSize: 17, fontWeight: '700' },
+  dialogSecond: { backgroundColor: colors.background },
+  dialogSecondText: { color: colors.primary, fontSize: 17, fontWeight: '700' },
+  dialogHalf: { flex: 1, marginTop: 0 },
   input: { minWidth: 76, maxWidth: 130, minHeight: 46, padding: 10, color: colors.text, fontSize: 18, borderColor: colors.inputBorder, borderWidth: 1, borderRadius: radius.control, backgroundColor: colors.background, textAlign: 'right' },
   inputLocked: { backgroundColor: 'transparent', borderColor: 'transparent' },
   unit: { color: colors.text, fontSize: 16, minWidth: 28 },

@@ -1,5 +1,6 @@
 import rules from '../data/korean_nutrition_rules_v1.json';
 import { nutritionRegex } from './nutritionRegex';
+import { agreesWithPercent, pairTable, percentsBeside, readAmount, type TableRow } from './nutritionTable';
 import type { OcrLine } from './ocr.types';
 import type { NutritionBasis, NutritionLabelResult, NutritionValue } from './nutrition.types';
 
@@ -76,71 +77,86 @@ function isCompleteEntry(text: string): boolean {
 }
 const middle = (l: OcrLine) => ({ x: l.bounds.x + l.bounds.width / 2, y: l.bounds.y + l.bounds.height / 2 });
 const medianOf = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
-/** An upright box around tilted text grows taller with its width, which shows how strong the tilt is (not its direction). */
-function tiltFromBoxes(lines: OcrLine[]): number {
-  const slopes: number[] = [];
-  for (const a of lines) for (const b of lines) {
-    const width = a.bounds.width - b.bounds.width;
-    if (width > 0.1) slopes.push((a.bounds.height - b.bounds.height) / width);
+const tableOrder: Record<string, number> = { A001: 0, A002: 1, A003: 2, A004: 3, D005: 3, A005: 4, A006: 5, A007: 5, A008: 6, A009: 7 };
+/** A creased or glaring name is recovered only when its place in the table, its unit, its percentage and what is left
+ * of the letters all point to a single nutrient that is not printed elsewhere. */
+function restoreName(rows: TableRow[], index: number): TableRow['name'] {
+  const row = rows[index], amount = readAmount(row.amount), percent = amount?.percent ?? (row.percent ? Number(row.percent.text.replace(/[^\d.]/g, '')) : NaN);
+  const rank = (code?: string) => code === undefined ? undefined : tableOrder[code];
+  const above = rows.slice(0, index).map(r => rank(r.name.code)).filter((r): r is number => r !== undefined).pop() ?? 0;
+  const below = rows.slice(index + 1).map(r => rank(r.name.code)).find(r => r !== undefined) ?? 8;
+  const letters = jamo(normalize(row.name.line.text));
+  const fits = core.filter(code => code !== 'A001' && !rows.some(r => r.name.code === code) && tableOrder[code] >= above && tableOrder[code] <= below).map(code => {
+    const entry = entries.get(code)!, name = jamo(normalize(entry.name_ko));
+    return { entry, alike: 1 - distance(letters, name) / Math.max(letters.length, name.length), agrees: amount && agreesWithPercent(code, amount.value, percent) };
+  }).filter(f => (!amount?.unit || amount.unit === canon(f.entry.unit)) && f.agrees !== false && f.alike >= 0.35);
+  if (fits.length !== 1 || !(fits[0].alike >= 0.6 || (fits[0].agrees && percent > 0))) return row.name;
+  return { code: fits[0].entry.code, unit: canon(fits[0].entry.unit), line: { ...row.name.line, text: fits[0].entry.name_ko } };
+}
+/** Names printed side by side have their amounts close by; a small shared drift is enough there. */
+function nearbySlope(names: OcrLine[], amounts: OcrLine[]): number {
+  const height = medianOf(names.map(l => l.bounds.height)), slopes: number[] = [];
+  for (const n of names) {
+    const next = amounts.filter(a => middle(a).x > middle(n).x && Math.abs(middle(a).y - middle(n).y) < height * 0.8)
+      .sort((a, b) => a.bounds.x - b.bounds.x)[0];
+    if (next) slopes.push((middle(next).y - middle(n).y) / (middle(next).x - middle(n).x));
   }
-  return Math.max(0, medianOf(slopes));
+  return Math.max(-0.06, Math.min(0.06, medianOf(slopes)));
 }
-/** Vertical drift per horizontal unit, found by lining nutrient names up with the amounts printed beside them.
- * Pairing every name with the next row can look almost as good, so the box shapes decide between close candidates. */
-function estimateSlope(names: OcrLine[], amounts: OcrLine[], boxTilt: number): number {
-  const from = names.filter(l => !/\d/.test(l.text)).map(middle), to = amounts.map(middle);
-  if (from.length < 2 || to.length < 2) return 0;
-  const tolerance = medianOf([...names, ...amounts].map(l => l.bounds.height)) * 0.35;
-  // Names side by side mean several columns, where a steep slope could pair a name with another nutrient's amount.
-  const beside = from.filter(p => from.some(q => q !== p && Math.abs(q.y - p.y) <= Math.max(tolerance, Math.abs(q.x - p.x) * 0.12) && Math.abs(q.x - p.x) > tolerance * 4));
-  const limit = beside.length * 2 >= from.length ? 0.06 : 0.25;
-  const score = (slope: number) => {
-    let matched = 0, error = 0;
-    for (const [side, other, direction] of [[from, to, 1], [to, from, -1]] as const) for (const p of side) {
-      let gap = Infinity;
-      for (const q of other) {
-        if ((q.x - p.x) * direction <= 0) continue;
-        const blocked = from.some(n => n !== p && n !== q && (n.x - p.x) * direction > 0 && (q.x - n.x) * direction > 0 && Math.abs(n.y - p.y - slope * (n.x - p.x)) <= tolerance);
-        if (!blocked) gap = Math.min(gap, Math.abs(q.y - p.y - slope * (q.x - p.x)));
-      }
-      if (gap <= tolerance) { matched++; error += gap; }
-    }
-    return { slope, matched, error: matched ? error / matched : Infinity };
-  };
-  const better = (a: ReturnType<typeof score>, b: ReturnType<typeof score>) => a.matched > b.matched || (a.matched === b.matched && a.error < b.error);
-  const all: ReturnType<typeof score>[] = [];
-  for (let step = -Math.round(limit / 0.0025); step * 0.0025 <= limit; step++) all.push(score(step * 0.0025));
-  const most = Math.max(...all.map(c => c.matched));
-  // One peak per separate tilt; neighbouring steps of the same peak are not rivals.
-  const peaks = all.filter((c, i) => c.matched >= most * 0.75 && !all.some((d, j) => Math.abs(i - j) <= 12 && better(d, c)));
-  const cost = (c: typeof all[number]) => 0.3 * (1 - c.matched / most) + Math.abs(Math.abs(c.slope) - boxTilt);
-  peaks.sort((a, b) => cost(a) - cost(b));
-  return peaks[0]?.slope ?? 0;
-}
-function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review']): string[] {
+function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review'], unsure: Set<string>): string[] {
   let lines = input.map(l => ({ ...l, text: withoutFootnote(l.text) })).filter(l => l.text.trim() && Object.values(l.bounds).every(Number.isFinite) && l.bounds.width > 0 && l.bounds.height > 0);
   const heading = lines.find(l => /영\s*양\s*정\s*보/.test(l.text) && hasTitle(l.text)) ?? lines.find(l => hasTitle(l.text));
   const below = (l: OcrLine) => !heading || middle(l).y >= heading.bounds.y - heading.bounds.height;
   const names = lines.filter(l => below(l) && containsNutrient(l.text));
+  const paired: { lines: OcrLine[]; top: number; bottom: number }[] = [];
   if (names.length >= (heading ? 1 : 3)) {
     // The table spans its title, nutrient names and amounts. A narrow or centered title must not cut off the amounts.
     const margin = heading?.bounds.height ?? medianOf(names.map(l => l.bounds.height));
-    const header = heading ? lines.filter(l => l.bounds.y >= heading.bounds.y - margin && l.bounds.y <= heading.bounds.y + margin * 2 && l.bounds.x + l.bounds.width >= heading.bounds.x - margin && /총\s*내\s*용\s*량|kcal|㎉|영\s*양\s*성\s*분|기\s*준\s*치|제\s*공\s*량/i.test(l.text)) : [];
+    const header = !heading ? lines.filter(l => middle(l).y < names[0].bounds.y + margin && middle(l).y > Math.min(...names.map(n => n.bounds.y)) - margin * 8 && l.bounds.x >= Math.min(...names.map(n => n.bounds.x)) - margin && /총\s*내\s*용\s*량|^[\d.,\s]*kcal/i.test(l.text)) : lines.filter(l => l.bounds.y >= heading.bounds.y - margin && l.bounds.y <= heading.bounds.y + margin * 2 && l.bounds.x + l.bounds.width >= heading.bounds.x - margin && /총\s*내\s*용\s*량|kcal|㎉|영\s*양\s*성\s*분|기\s*준\s*치|제\s*공\s*량/i.test(l.text));
     const left = Math.min(...[...(heading ? [heading] : []), ...names].map(l => l.bounds.x)) - margin;
     const top = Math.min(...names.map(l => l.bounds.y)) - margin, bottom = Math.max(...names.map(l => l.bounds.y + l.bounds.height)) + margin;
     const amounts = lines.filter(l => pureAmount.test(l.text.trim()) && l.bounds.x >= left && l.bounds.y >= top && l.bounds.y <= bottom);
     const right = Math.max(...[...(heading ? [heading] : []), ...header, ...names, ...amounts].map(l => l.bounds.x + l.bounds.width)) + margin;
     // A line mostly outside the table belongs to the next panel even when its end touches the border.
     lines = lines.filter(l => Math.min(right, l.bounds.x + l.bounds.width) - Math.max(left, l.bounds.x) >= l.bounds.width * 0.5);
-    // Long lines show the tilt best, so the footnote still counts here; the title is set in larger type.
-    const measured = input.filter(l => !hasTitle(l.text) && l.bounds.width > 0 && l.bounds.height > 0 && l.bounds.x >= left && l.bounds.x + l.bounds.width <= right + margin);
-    const slope = estimateSlope(names, amounts, tiltFromBoxes(measured));
-    if (Math.abs(slope) > 0.1) review.tilted = true;
-    // Level the rows; an upright box around tilted text is also taller than the text itself.
+    const whole = lines.filter(l => isCompleteEntry(l.text)).map(line => {
+      const at = line.text.search(/[<>≤≥]?\s*[\dOo][\dOo.,]*\s*(?:kcal|kj|mg|μg|µg|㎍|㎎|㎉|g)/i), e = matchName(cleanName(line.text.slice(0, at))).entry;
+      return { name: { line, code: e?.code, unit: e && canon(e.unit) }, text: line.text.slice(at) };
+    }).filter(w => w.name.code);
+    const beside = whole.every(w => whole.every(o => o === w || Math.abs(o.name.line.bounds.x - w.name.line.bounds.x) < w.name.line.bounds.height * 3)) ? percentsBeside(whole, lines) : new Map<OcrLine, OcrLine>();
+    if (beside.size) {
+      const taken = new Set(beside.values());
+      lines = lines.filter(l => !taken.has(l)).map(l => beside.has(l) ? { ...l, text: `${l.text.trim()} ${beside.get(l)!.text.trim()}` } : l);
+    }
+    const plain = names.filter(l => !/\d/.test(l.text)), height = medianOf(names.map(l => l.bounds.height));
+    const sideBySide = plain.filter(p => plain.some(q => q !== p && Math.abs(middle(q).y - middle(p).y) < height * 0.8 + Math.abs(middle(q).x - middle(p).x) * 0.12 && Math.abs(q.bounds.x - p.bounds.x) > height * 3));
+    let slope = 0;
+    if (sideBySide.length * 2 >= plain.length) slope = nearbySlope(plain, amounts);
+    else {
+      // A name too damaged to recognise still takes its own row, so the rows around it do not move up.
+      const from = Math.min(...plain.map(l => l.bounds.x)) - height, to = Math.max(...plain.map(l => l.bounds.x)) + height;
+      const damaged = lines.filter(l => !names.includes(l) && /[가-힣]{2}/.test(l.text) && !/\d/.test(l.text) && !hasTitle(l.text) && !/총|내용량|기준|비율/.test(l.text)
+        && l.bounds.x >= from && l.bounds.x <= to && middle(l).y > top && middle(l).y < bottom);
+      const table = pairTable([...plain.map(line => { const e = matchName(cleanName(line.text)).entry; return { line, code: e?.code, unit: e && canon(e.unit) }; }), ...damaged.map(line => ({ line }))], lines);
+      slope = table.slope;
+      const used = new Set<OcrLine>();
+      if (!table.reliable) {
+        // Better empty than one row off: leave the amounts out and ask for another photo.
+        review.tilted = true;
+        for (const l of lines) if (plain.includes(l) || (l.bounds.y >= top && readAmount(l))) used.add(l);
+      } else for (const { name, amount, percent, unsure: uncertain } of table.rows.map((row, i) => row.name.code ? row : { ...row, name: restoreName(table.rows, i) })) {
+        const parts = [name.line, amount, ...(percent ? [percent] : [])];
+        parts.forEach(l => used.add(l));
+        if (uncertain && name.code) unsure.add(name.code);
+        paired.push({ lines: [{ ...name.line, text: parts.map(l => l.text.trim()).join(' ') }], top: name.line.bounds.y - slope * middle(name.line).x, bottom: name.line.bounds.y + name.line.bounds.height - slope * middle(name.line).x });
+      }
+      lines = lines.filter(l => !used.has(l));
+    }
+    // Level what is left; an upright box around tilted text is also taller than the text itself.
     if (slope) lines = lines.map(l => { const b = l.bounds, height = Math.max(b.height * 0.5, b.height - Math.abs(slope) * b.width); return { ...l, bounds: { ...b, height, y: middle(l).y - slope * middle(l).x - height / 2 } }; });
   }
   const median = medianOf(lines.map(l => l.bounds.height));
-  const rows: { lines: OcrLine[]; top: number; bottom: number }[] = [], entriesOnly: typeof rows = [];
+  const rows: { lines: OcrLine[]; top: number; bottom: number }[] = [], entriesOnly: typeof rows = paired;
   for (const l of [...lines].sort((a, b) => middle(a).y - middle(b).y)) {
     if (isCompleteEntry(l.text)) { entriesOnly.push({ lines: [l], top: l.bounds.y, bottom: l.bounds.y + l.bounds.height }); continue; }
     const b = l.bounds, cy = b.y + b.height / 2;
@@ -177,7 +193,8 @@ function convert(value: string, from: string, to: string): string | undefined {
 }
 export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResult {
   const review: NutritionLabelResult['review'] = { unmatched: [], ambiguous: [], conflicts: [], leftoverText: [], notes: [] };
-  const rows = lines.length ? rowsFromLines(lines, review) : text.split(/\r?\n/);
+  const unsure = new Set<string>();
+  const rows = lines.length ? rowsFromLines(lines, review, unsure) : text.split(/\r?\n/);
   let start = rows.findIndex(hasTitle);
   // A tilted title can sort below the first entries; never skip entries or the total content printed above it.
   if (start > 0) for (const row of [rows.findIndex(containsNutrient), rows.findIndex(r => /총\s*내\s*용\s*량\s*\d/.test(r))]) if (row >= 0 && row < start) start = row;
@@ -263,6 +280,7 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
   }
   const required = core.map(c => selected.get(c) ?? blank(entries.get(c)!)), additional = [...selected.values()].filter(v => !core.includes(v.code!));
   checkValues([...required, ...additional], basis);
+  for (const v of [...required, ...additional]) if (v.code && unsure.has(v.code) && v.value !== undefined) { v.needsReview = true; v.reviewReasons.push('옆줄 값일 수 있음'); }
   return { package: pack, basis, required, additional, review };
 }
 function checkValues(values: Value[], basis: Basis) {
@@ -285,10 +303,30 @@ function checkValues(values: Value[], basis: Basis) {
       const label = `라벨 ${v.value} ${v.printedUnit} → ${converted ?? ''} ${v.unit}`;
       if (converted === undefined) { v.value = undefined; v.state = 'ambiguous'; flag(v, label + ' 환산 불가: 사진 보고 직접 입력'); }
       else if (impossible(v, Number(converted))) { flag(v, label + ': ' + impossible(v, Number(converted))); v.alternatives = [{ value: v.value, unit: v.unit, label: '단위를 잘못 읽은 경우' }, { value: converted, unit: v.unit, label: `라벨 단위(${v.printedUnit})가 맞는 경우` }]; unitChecked.add(v); }
-      else { v.value = converted; v.notices.push(label); }
+      else {
+        const percent = Number(v.referencePercent ?? NaN), settled = v.unit === 'kcal' || Number(v.value) === 0 || agreesWithPercent(v.code, Number(converted), percent);
+        v.value = converted;
+        // A label rarely prints sodium in g or fat in mg; more often the amount belongs to another row.
+        if (settled) v.notices.push(label); else flag(v, label);
+      }
     }
     if (!unitChecked.has(v) && ['exact', 'explicit_zero', 'bounded'].includes(v.state) && v.operator !== 'lt' && v.operator !== 'lte') { const why = impossible(v, Number(v.value)); if (why) flag(v, why + ': 사진 확인'); }
   }
+  for (const v of values) {
+    const percent = v.referencePercent === undefined ? NaN : Number(v.referencePercent);
+    if (v.value === undefined || v.operator || !Number.isFinite(percent)) continue;
+    const trimmed = v.alternatives.find(a => a.label === '' && a.value !== v.value && agreesWithPercent(v.code, Number(a.value), percent));
+    const agrees = agreesWithPercent(v.code, Number(v.value), percent);
+    // Both readings fit the percentage: leave the choice to the user.
+    if (agrees === undefined || (agrees && trimmed)) continue;
+    if (agrees || trimmed) {
+      // The printed percentage settles a missing unit or a "g" read as 9.
+      if (trimmed) v.value = trimmed.value;
+      if (v.state === 'ambiguous') { v.state = Number(v.value) === 0 ? 'explicit_zero' : 'exact'; v.alternatives = []; v.needsReview = false; }
+    } else flag(v, `${v.referencePercent} %와 맞지 않음`);
+  }
+  // Trans fat has no percentage to check against and is almost always 0, so any other amount is worth a look.
+  for (const v of values) if (v.code === 'A006' && Number(v.value) > 0) flag(v, '0이 아닌 값');
   const get = (code: string) => values.find(v => v.code === code);
   const exact = (v?: Value) => v?.value !== undefined && ['exact', 'explicit_zero'].includes(v.state) ? Number(v.value) : undefined;
   const low = (v?: Value) => v?.operator === 'lt' || v?.operator === 'lte' ? 0 : v?.value !== undefined && (['exact', 'explicit_zero'].includes(v.state) || v.operator === 'gt' || v.operator === 'gte') ? Number(v.value) : undefined;
@@ -309,6 +347,6 @@ function checkValues(values: Value[], basis: Basis) {
   }
   if (amount > 0) for (const v of values) {
     const max = entries.get(v.code!)?.typical_max_per_100, n = low(v);
-    if (!unitChecked.has(v) && !v.needsReview && max !== null && max !== undefined && n !== undefined && n * 100 / amount > max) v.notices.push(`100 g당 값이 드묾(가공식품 DB 상위 0.1%인 ${max} ${v.unit} 초과)`);
+    if (!unitChecked.has(v) && !v.needsReview && max !== null && max !== undefined && n !== undefined && n * 100 / amount > max) flag(v, '보통 식품보다 매우 높음');
   }
 }

@@ -62,12 +62,13 @@ const expectedPhotos = {
   tiltedSeaweed: { A001: '80', A002: '160', A003: '10', A004: '0', A005: '0.8', A006: '0', A007: '0', A008: '5', A009: '8' },
   threeColumnJelly: { A001: '155', A002: '10', A003: '35', A004: '27', A005: '0', A006: '0', A007: '0', A008: '0', A009: '4' },
   chestnutMisreadTitle: { A001: '114', A002: '0', A003: '25', A004: '7', A005: '0.5', A006: '0', A007: '0.1', A008: '0', A009: '2' },
+  dumplingPer100g: { A001: '250', A002: '520', A003: '18', A004: '3', A005: '17', A006: '0', A007: '6', A008: '25', A009: '6' },
   riceChipBesideProductPanel: { A001: '117', A002: '0', A003: '21', A004: '2', A005: '4', A006: '0', A007: '0.5', A008: '0', A009: '0' },
 };
 test.each(Object.keys(expectedPhotos))('photo layout keeps every number beside its own nutrient: %s', name => {
   const result = parseNutrition(photoLines(photos[name]));
   expect(coreValues(result)).toEqual(expectedPhotos[name]);
-  expect(result.basis.type).toBe('total_package');
+  expect(result.basis.type).toBe(name === 'dumplingPer100g' ? 'per_quantity' : 'total_package');
   expect(result.review.tilted).toBeUndefined();
   // Addresses, phone numbers and other panels do not show up as nutrients to confirm.
   expect([...result.review.unmatched, ...result.review.ambiguous]).toEqual([]);
@@ -90,10 +91,10 @@ function table({ titleX = 0.2, slope = 0 } = {}) {
 test.each([0.2, 0.4])('a short title at x=%s does not cut off the number column', titleX => {
   expect(coreValues(parseNutrition(table({ titleX })))).toEqual(tableExpected);
 });
-test.each([-0.2, -0.12, -0.05, 0.05, 0.12, 0.2])('slope %s is leveled and a strong tilt is reported', slope => {
+test.each([-0.2, -0.12, -0.05, 0.05, 0.12, 0.2])('slope %s still pairs every number with its own name', slope => {
   const result = parseNutrition(table({ slope }));
   expect(coreValues(result)).toEqual(tableExpected);
-  expect(!!result.review.tilted).toBe(Math.abs(slope) > 0.1);
+  expect(result.review.tilted).toBeUndefined();
 });
 
 test('colon, parentheses and the letter O next to a unit are read as numbers', () => {
@@ -102,7 +103,9 @@ test('colon, parentheses and the letter O next to a unit are read as numbers', (
 });
 
 test('a g that was read as 9 is offered as a choice instead of being filled in', () => {
-  const result = parseRows(['영양정보', '총 내용량 25 g', '탄수화물 219 6%']);
+  // The printed percentage settles it; without one the user chooses.
+  expect(field(parseRows(['영양정보', '탄수화물 219 6%']), 'A003')).toMatchObject({ value: '21', needsReview: false, alternatives: [] });
+  const result = parseRows(['영양정보', '총 내용량 25 g', '탄수화물 219']);
   expect(field(result, 'A003').alternatives.map(a => a.value)).toEqual(['21', '219']);
   expect(field(result, 'A003').needsReview).toBe(true);
 });
@@ -120,4 +123,25 @@ test('stray marks around a nutrient name are dropped, but a different nutrient i
   expect(field(result, 'A007')).toMatchObject({ value: '0', needsReview: false });
   expect(field(result, 'A006')).toMatchObject({ value: '0', needsReview: false });
   expect(field(result, 'A005').value).toBeUndefined();
+});
+
+test('taller boxes around long lines do not move numbers to the next row', () => {
+  for (const extra of [0.1, 0.2, 0.3]) {
+    const lines = photoLines(photos.dumplingPer100g).map(l => ({ ...l, bounds: { ...l.bounds, y: l.bounds.y - extra * l.bounds.width / 2, height: l.bounds.height + extra * l.bounds.width } }));
+    expect(coreValues(parseNutrition(lines))).toEqual(expectedPhotos.dumplingPer100g);
+  }
+});
+
+test('numbers that contradict their units and percentages are never filled in without a check', () => {
+  // Amounts of other rows sit beside the three names that were read.
+  const names = ['나트륨', '탄수화물', '콜레스테롤'].map((t, i) => boxed(t, 0.2, 0.4 + i * 0.04, 0.06));
+  const amounts = [['18 g', '6 %'], ['520 mg', '26 %'], ['17 g', '31 %']].flatMap(([a, p], i) => [boxed(a, 0.45, 0.4 + i * 0.04, 0.05), boxed(p, 0.65, 0.4 + i * 0.04, 0.035)]);
+  const result = parseNutrition([boxed('영양정보', 0.2, 0.3, 0.12), ...names, ...amounts]);
+  for (const v of result.required) if (v.value !== undefined && !v.needsReview) expect(['A002:520', 'A003:18']).toContain(`${v.code}:${v.value}`);
+});
+
+test('a percentage that contradicts its amount asks for a check', () => {
+  const v = field(parseRows(['영양정보', '총 내용량 100 g', '나트륨 52 mg 26 %']), 'A002');
+  expect(v).toMatchObject({ value: '52', needsReview: true });
+  expect(v.reviewReasons.join()).toContain('26 %');
 });

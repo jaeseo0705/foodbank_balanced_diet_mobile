@@ -24,7 +24,7 @@ test('the text read from the photo can be opened to tell a photo problem from a 
   await act(async () => { tree.unmount(); });
 });
 
-test('a strongly tilted photo asks for a new photo or a full check', async () => {
+test('rows that could not be lined up ask for a new photo', async () => {
   const result = parseNutrition(lines);
   const tree = await render({ ...result, review: { ...result.review, tilted: true } });
   expect(byId(tree, 'nutrition-tilt-warning')).toBeDefined();
@@ -102,10 +102,12 @@ describe('uncertain values never block registration', () => {
     await press('nutrition-register-close');
     await save();
     expect(notice()[0]).toBe('등록 결과를 확인하지 못했습니다');
+    expect(byId(tree, 'nutrition-done-mark')).toBeUndefined();
     expect(notice()[1]).toContain('새로고침');
     await press('nutrition-register-close');
     await save();
     expect(notice()).toEqual(['등록 완료', '젤리']);
+    expect(byId(tree, 'nutrition-done-mark')).toBeDefined();
     await act(async () => { tree.unmount(); });
   });
 
