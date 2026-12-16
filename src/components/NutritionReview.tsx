@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, radius } from '../theme';
 import type { OcrLine } from '../lib/ocr.types';
@@ -7,6 +7,7 @@ import type { NutritionLabelResult, NutritionValue } from '../lib/nutrition.type
 import { describeNutritionBasis, formatBasisText, inLabelOrder, insertInLabelOrder, isPartOfAbove, orderNutritionValues } from '../lib/nutritionReview';
 import { makeManualNutrient } from '../lib/nutrientCatalog';
 import { NutrientPicker } from './NutrientPicker';
+import { BasisInput } from './BasisInput';
 import { QuantityInput, UnitPicker } from './QuantityInput';
 import { isNutritionNumber } from '../lib/nutritionValidation';
 import type { FmsFood } from '../lib/nutritionValidation';
@@ -18,7 +19,6 @@ import { publicFoodDetails } from '../lib/publicFood';
 function readBasis(text: string, original: NutritionLabelResult['basis']) {
   try { return resolveNutritionBasis(text, original); } catch { return undefined; }
 }
-const basisPresets = ['총 내용량 당', '100g 당', '100mL 당'];
 const boundNames = { lt: '미만', lte: '이하', gt: '초과', gte: '이상' };
 
 function ValueRow({ item, part, id, value, locked, status, onConfirm, operator, onOperatorChange, onChange, onRemove, onMoveUp, onMoveDown }: {
@@ -130,7 +130,6 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [operatorDrafts, setOperatorDrafts] = useState<Record<string, NutritionValue['operator']>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.operator])));
   const [checkOpen, setCheckOpen] = useState(false);
-  const basisInput = useRef<TextInput>(null);
   const openBasisAfterNotice = useRef(false);
   const action = initialRegistration ? '수정' : '등록';
   const showFailure = (message: string) => setNotice({ title: `${action}하지 못했습니다`, message });
@@ -242,7 +241,6 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const basisSummary = [readableBasis ? formatBasisText(basisText) : '', packageQuantity ? `${packageQuantity}${packageUnit}` : ''].filter(Boolean).join(' · ') || '없음';
   const basisStatus = !readableBasis || !packageQuantity.trim() ? '입력 필요' : !basisConfirmed ? '확인 필요' : undefined;
   const canApplyBasis = !!readBasis(draftBasis, result.basis) && !!draftUnit.trim() && isNutritionNumber(draftQuantity) && Number(draftQuantity) > 0;
-  const draftReadable = !!readBasis(draftBasis, result.basis);
   function editBasis() {
     setDraftBasis(readableBasis ? basisText : ''); setDraftQuantity(packageQuantity); setDraftUnit(packageUnit); setEditingBasis(true);
   }
@@ -307,15 +305,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
             <UnitPicker id="manual-package-unit" value={packageUnit} onChange={setPackageUnit} />
           </View>
           <Text style={styles.body}>영양정보 기준</Text>
-          <View style={styles.basisOptions}>{[['총 내용량 당', 'total'], ['100g 당', '100g'], ['100mL 당', '100ml'], ['직접 입력', 'custom']].map(([label, id]) => {
-            const custom = id === 'custom', selected = custom ? !basisPresets.includes(formatBasisText(basisText)) : formatBasisText(basisText) === label;
-            return <Pressable key={id} testID={`basis-${id}`} accessibilityRole="button" accessibilityState={{ selected }}
-              onPress={() => { if (!custom) setBasisText(label); else { if (!selected) setBasisText(''); basisInput.current?.focus(); } }} style={[styles.choice, selected && styles.editButtonOn]}>
-              <Text style={[styles.editText, selected && styles.editButtonTextOn]}>{label}</Text>
-            </Pressable>;
-          })}</View>
-          <TextInput ref={basisInput} placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
-            placeholder="예: 60g 당, 1봉(40g) 당" style={styles.basisInput} />
+          <BasisInput id="basis" value={basisText} basis={readBasis(basisText, result.basis)} onChange={setBasisText} />
         </View>}
         {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>이름과 함량의 줄이 맞지 않아 비워 두었습니다. 표를 평평하게 펴고 다시 촬영해 주세요.</Text>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
@@ -382,9 +372,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
             <UnitPicker id="nutrition-package-unit" value={draftUnit} onChange={setDraftUnit} />
           </View>
           <Text style={styles.body}>영양정보 기준</Text>
-          <TextInput placeholderTextColor={colors.placeholder} testID="nutrition-basis-text" accessibilityLabel="영양정보 기준" value={draftBasis} onChangeText={setDraftBasis}
-            placeholder="예: 60g 당, 1봉(40g) 당" style={styles.basisInput} />
-          {!!draftBasis.trim() && !draftReadable && <Text testID="nutrition-basis-hint" style={styles.hint}>‘총 내용량 당’이나 ‘60g 당’처럼 입력해 주세요.</Text>}
+          <BasisInput id="basis" value={draftBasis} basis={readBasis(draftBasis, result.basis)} onChange={setDraftBasis} />
           <View style={styles.checkActions}>
             <Pressable testID="nutrition-basis-cancel" accessibilityRole="button" accessibilityLabel="기준 수정 취소" onPress={() => setEditingBasis(false)} style={({ pressed }) => [styles.dialogMain, styles.dialogSecond, styles.dialogHalf, pressed && { opacity: 0.8 }]}><Text style={styles.dialogSecondText}>취소</Text></Pressable>
             <Pressable testID="nutrition-basis-apply" accessibilityRole="button" accessibilityLabel="기준 수정 적용"
@@ -439,7 +427,6 @@ const styles = StyleSheet.create({
   option: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, paddingHorizontal: 16, paddingVertical: 10 },
   optionText: { flexShrink: 1, color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '700' },
   chevron: { marginLeft: 'auto', color: '#A0A6B2', fontSize: 24, fontWeight: '300' },
-  basisOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 18, gap: 12 },
   title: { color: colors.text, fontSize: 21, fontWeight: '700' },
   subtitle: { color: colors.text, fontSize: 18, fontWeight: '700', marginTop: 8 },
@@ -492,7 +479,6 @@ const styles = StyleSheet.create({
   registrationHint: { color: colors.body, textAlign: 'center', fontSize: 14, lineHeight: 22 },
   backdrop: { flex: 1, backgroundColor: 'rgba(31,40,65,0.25)', alignItems: 'center', justifyContent: 'center', padding: 24 },
   modal: { width: '100%', maxWidth: 420, borderRadius: radius.dialog, backgroundColor: colors.background, padding: 24, gap: 14 },
-  basisInput: { minHeight: 48, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 10, color: colors.text, fontSize: 17 },
 });
 
 

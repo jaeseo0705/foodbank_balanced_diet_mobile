@@ -170,7 +170,6 @@ test('manual entry opens without a photo and starts every nutrient empty', async
   for (let i = 1; i <= 9; i++) expect(byId('nutrition-value-A00' + i).props.value).toBe('');
   await act(async () => {
     byId('manual-package-quantity').props.onChangeText('80');
-    byId('manual-basis-text').props.onChangeText('총 내용량당');
     byId('nutrition-value-A001').props.onChangeText('375');
   });
   expect(byId('manual-food-name')).toBeUndefined();
@@ -237,7 +236,7 @@ test('public search stays in the app, retries failures and prefills reference da
   await act(async () => { byId(`public-food-${publicFoods[0].source_key}:${publicFoods[0].record_key}`).props.onPress(); });
   expect(byId('food-search-detail')).toBeDefined();
   expect(byId('public-food-attribution').findAllByType(Text).map(n => [n.props.children].flat().join('')).join(' ')).toContain(publicFoods[0].publisher);
-  expect(byId('manual-basis-text')).toBeUndefined();
+  expect(byId('basis-total')).toBeUndefined();
   expect(byId('reference-question')).toBeDefined();
   expect(byId('package-option-estimated').props.accessibilityLabel).toBe('자료의 중량 500g, 추정');
   await act(async () => { byId('package-option-entered').props.onPress(); });
@@ -393,7 +392,7 @@ test('structured nutrition allows edits, keeps missing values empty, and clears 
   expect(byId('nutrition-value-A009').props.value).toBe('');
   expect(renderer.root.findAllByProps({ accessibilityLabel: '총 내용량당' })).toHaveLength(0);
   await act(async () => { byId('nutrition-edit-basis').props.onPress(); });
-  await act(async () => { byId('nutrition-basis-text').props.onChangeText('100 g당'); });
+  await act(async () => { byId('basis-100g').props.onPress(); });
   await act(async () => { byId('nutrition-basis-apply').props.onPress(); });
   expect(byId('nutrition-basis-summary').props.children).toBe('100g 당 · 80g');
   expect(byId('nutrition-value-A002').props.value).toBe('550');

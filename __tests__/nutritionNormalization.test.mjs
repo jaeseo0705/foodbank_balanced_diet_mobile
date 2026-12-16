@@ -172,7 +172,7 @@ test('explicit basis labels parse into quantities without inferring density or s
 });
 
 test('ambiguous basis prose requires explicit user correction', () => {
-  for (const text of ['', '1회 제공량당', '100g당 또는 1봉당', '제품 기준', '하루 권장량']) {
+  for (const text of ['', '100g당 또는 1봉당', '제품 기준', '하루 권장량']) {
     assert.throws(() => parseNutritionBasis(text), koreanError);
   }
 });
@@ -319,4 +319,11 @@ test('spacing in a basis never changes its meaning', () => {
   for (const text of ['총 내용량 당', '총 내용량당', '총내용량']) assert.equal(parseNutritionBasis(text).type, 'total_package', text);
   const printed = basis('per_unit', '40', 'g', { count: '1', countUnit: '봉', printedText: '1봉 (40 g)당' });
   assert.deepEqual(resolveNutritionBasis('1봉(40g) 당', printed), printed);
+});
+
+test('a serving or piece without a weight is kept as printed and never converted', () => {
+  const serving = parseNutritionBasis('1회 제공량 당'), piece = parseNutritionBasis('2정 당');
+  assert.deepEqual([serving.type, serving.quantity, serving.needsUnitWeight], ['per_serving', undefined, true]);
+  assert.deepEqual([piece.type, piece.count, piece.countUnit, piece.needsUnitWeight], ['per_unit', '2', '정', true]);
+  for (const found of [serving, piece]) assert.throws(() => normalizeNutrition(input({ basis: found })), koreanError);
 });

@@ -143,10 +143,14 @@ test('the basis is changed on its own row and never interrupts editing the amoun
   await press('nutrition-edit-values');
   await press('nutrition-edit-basis');
   expect(byId(tree, 'nutrition-value-A002').props.editable).toBe(false);
-  await act(async () => { byId(tree, 'nutrition-basis-text').props.onChangeText('백 미리'); });
-  expect(byId(tree, 'nutrition-basis-hint')).toBeDefined();
+  expect(byId(tree, 'basis-total').props.accessibilityState.selected).toBe(true);
+  await press('basis-custom');
+  // An amount without a unit cannot be applied yet.
+  await act(async () => { byId(tree, 'basis-quantity').props.onChangeText('100'); });
   expect(byId(tree, 'nutrition-basis-apply').props.disabled).toBe(true);
-  await act(async () => { byId(tree, 'nutrition-basis-text').props.onChangeText('100 mL당'); });
+  expect(byId(tree, 'basis-custom').props.accessibilityState.selected).toBe(true);
+  await press('basis-unit');
+  await press('basis-unit-mL');
   await press('nutrition-basis-apply');
   expect(byId(tree, 'nutrition-basis-summary').props.children).toBe('100mL 당 · 190mL');
   await act(async () => { tree.unmount(); });
@@ -156,7 +160,8 @@ test('a basis the photo did not give is marked on its row and starts empty', asy
   const tree = await render(parseNutrition(lines.filter(l => !l.text.includes('내용량'))));
   expect(byId(tree, 'nutrition-basis-status').props.children).toBe('입력 필요');
   await act(async () => { byId(tree, 'nutrition-edit-basis').props.onPress(); });
-  expect(byId(tree, 'nutrition-basis-text').props.value).toBe('');
+  expect(byId(tree, 'basis-custom').props.accessibilityState.selected).toBe(true);
+  expect(byId(tree, 'basis-quantity').props.value).toBe('');
   await act(async () => { tree.unmount(); });
 });
 
@@ -168,17 +173,38 @@ test('manual entry accepts any basis amount such as 60g and stores it as printed
   const selected = () => ['total', '100g', '100ml', 'custom'].filter(id => byId(tree, `basis-${id}`).props.accessibilityState.selected);
   expect(selected()).toEqual(['total']);
   await act(async () => { byId(tree, 'basis-custom').props.onPress(); });
-  expect(byId(tree, 'manual-basis-text').props.value).toBe('');
+  expect(byId(tree, 'basis-quantity').props.value).toBe('');
   expect(selected()).toEqual(['custom']);
   await act(async () => {
-    byId(tree, 'manual-package-quantity').props.onChangeText('180'); byId(tree, 'manual-basis-text').props.onChangeText('60g 당'); byId(tree, 'nutrition-value-A001').props.onChangeText('100');
+    byId(tree, 'manual-package-quantity').props.onChangeText('180'); byId(tree, 'basis-quantity').props.onChangeText('60'); byId(tree, 'nutrition-value-A001').props.onChangeText('100');
   });
-  await act(async () => { byId(tree, 'manual-package-unit').props.onPress(); });
-  await act(async () => { byId(tree, 'manual-package-unit-g').props.onPress(); });
+  for (const id of ['manual-package-unit', 'manual-package-unit-g', 'basis-unit', 'basis-unit-g']) await act(async () => { byId(tree, id).props.onPress(); });
+  expect(byId(tree, 'basis-inner')).toBeUndefined();
   await act(async () => { await byId(tree, 'register-nutrition').props.onPress(); });
   const saved = client.saveNutrition.mock.calls[0][1];
   expect(saved.basis).toMatchObject({ type: 'per_quantity', quantity: '60', unit: 'g' });
   expect(saved.required.find(v => v.code === 'A001').value).toBe('100');
   expect(productNutrients({ id: 'p1', name: '과자', unit: '개', mixed: false, nutrition: saved }).values.A001).toBe(300);
+  await act(async () => { tree.unmount(); });
+});
+
+test.each([['40', { quantity: '40', unit: 'g', needsUnitWeight: false }, 450], ['', { needsUnitWeight: true }, undefined]])('a typed unit such as 봉 asks for its weight and works without it: %s', async (weight, basis, energy) => {
+  const client = { saveNutrition: jest.fn().mockResolvedValue(1) };
+  let tree;
+  await act(async () => { tree = TestRenderer.create(<FmsCloudContext.Provider value={client}><NutritionReview entryMode="manual" food={{ id: 'p1', name: '과자', unit: '개', workspaceUserId: 'u1' }} result={parseNutrition([])} /></FmsCloudContext.Provider>); });
+  const press = async (...ids) => { for (const id of ids) await act(async () => { await byId(tree, id).props.onPress(); }); };
+  const type = (id, text) => act(async () => { byId(tree, id).props.onChangeText(text); });
+  await type('manual-package-quantity', '120'); await type('nutrition-value-A001', '150');
+  await press('manual-package-unit', 'manual-package-unit-g', 'basis-custom', 'basis-unit', 'basis-unit-custom');
+  await type('basis-quantity', '1'); await type('basis-unit-custom-value', '봉');
+  await press('basis-unit-apply');
+  if (weight) await type('basis-inner-quantity', weight);
+  await press('register-nutrition');
+  const saved = client.saveNutrition.mock.calls[0][1];
+  expect(saved.basis).toMatchObject({ type: 'per_unit', count: '1', countUnit: '봉', printedText: weight ? '1봉(40g) 당' : '1봉 당', ...basis });
+  const calculated = productNutrients({ id: 'p1', name: '과자', unit: '개', mixed: false, nutrition: saved });
+  expect(calculated.values.A001).toBe(energy);
+  // An unknown weight is left out and explained, never guessed.
+  expect(calculated.gap).toBe(weight ? undefined : 'basis');
   await act(async () => { tree.unmount(); });
 });

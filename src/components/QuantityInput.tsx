@@ -8,14 +8,14 @@ export function QuantityInput(props: TextInputProps) {
   return <TextInput placeholderTextColor={colors.placeholder} {...props} inputMode="decimal" keyboardType="decimal-pad" autoComplete="off"
     textContentType="none" autoCorrect={false} spellCheck={false} placeholder="" />;
 }
-const units = ['g', 'kg', 'mL', 'L'];
-export function UnitPicker({ value, onChange, id }: { value: string; onChange: (value: string) => void; id: string }) {
+const units = ['g', 'mL', 'kg', 'L'];
+export function UnitPicker({ value, onChange, id, label = '총 내용량 단위', measuredOnly = false }: { value: string; onChange: (value: string) => void; id: string; label?: string; measuredOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState(false);
   const [draft, setDraft] = useState('');
   const close = () => setOpen(false);
   return <View style={styles.container}>
-    <Pressable testID={id} accessibilityRole="button" accessibilityLabel={`총 내용량 단위 선택, ${value || '단위'}`}
+    <Pressable testID={id} accessibilityRole="button" accessibilityLabel={`${label} 선택, ${value || '단위'}`}
       onPress={() => { setCustom(false); setOpen(true); }} style={styles.button}>
       <Text numberOfLines={1} style={styles.text}>{value || '단위'}</Text><Text style={styles.arrow}>▾</Text>
     </Pressable>
@@ -25,10 +25,10 @@ export function UnitPicker({ value, onChange, id }: { value: string; onChange: (
           <Text accessibilityRole="header" style={styles.title}>단위 선택</Text>
           {custom ? <>
             <TextInput testID={`${id}-custom-value`} accessibilityLabel="직접 입력 단위" value={draft} onChangeText={setDraft}
-              autoFocus maxLength={20} autoComplete="off" autoCorrect={false} style={styles.customInput} />
+              autoFocus placeholder="예: 봉, 개, 정" placeholderTextColor={colors.placeholder} maxLength={20} autoComplete="off" autoCorrect={false} style={styles.customInput} />
             <Pressable testID={`${id}-apply`} accessibilityRole="button" accessibilityLabel="단위 적용" disabled={!draft.trim()}
               onPress={() => { onChange(draft.trim()); close(); }} style={styles.option}><Text style={styles.text}>적용</Text></Pressable>
-          </> : [...units, '직접 입력'].map(unit => <Pressable key={unit}
+          </> : [...units, ...(measuredOnly ? [] : ['직접 입력'])].map(unit => <Pressable key={unit}
             testID={`${id}-${unit === '직접 입력' ? 'custom' : unit}`} accessibilityRole="button" accessibilityLabel={`${unit} 단위 선택`}
             style={styles.option} onPress={() => {
               if (unit === '직접 입력') { setDraft(units.includes(value) ? '' : value); setCustom(true); }

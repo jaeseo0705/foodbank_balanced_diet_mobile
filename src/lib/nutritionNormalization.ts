@@ -66,9 +66,14 @@ export function parseNutritionBasis(text: string): NutritionBasis {
   if (simple) return { ...common, type: 'per_quantity', quantity: simple[1], unit: canonicalQuantityUnit(simple[2]) };
   const serving = printedText.match(new RegExp(`^1\\s*회\\s*(?:제공량|분|섭취량)\\s*\\(\\s*${amount}\\s*\\)\\s*(?:당)?$`, 'i'));
   if (serving) return { ...common, type: 'per_serving', quantity: serving[1], unit: canonicalQuantityUnit(serving[2]) };
-  const count = printedText.match(new RegExp(`^(\\d+(?:\\.\\d+)?)\\s*([가-힣]+)\\s*\\(\\s*${amount}\\s*\\)\\s*(?:당)?$`, 'i'));
-  if (count) return { ...common, type: 'per_unit', count: count[1], countUnit: count[2], quantity: count[3], unit: canonicalQuantityUnit(count[4]) };
-  throw Error('영양정보 기준을 ‘총 내용량 당’이나 ‘60g 당’처럼 입력해 주세요.');
+  const piece = '([가-힣a-z]+(?:\\s[가-힣a-z]+)*)', isPiece = (unit: string) => !/당|또는|기준/.test(unit);
+  const count = printedText.match(new RegExp(`^(\\d+(?:\\.\\d+)?)\\s*${piece}\\s*\\(\\s*${amount}\\s*\\)\\s*(?:당)?$`, 'i'));
+  if (count && isPiece(count[2])) return { ...common, type: 'per_unit', count: count[1], countUnit: count[2], quantity: count[3], unit: canonicalQuantityUnit(count[4]) };
+  // The weight of a serving or piece may be unknown. It is stored as printed and left out of calculations.
+  if (/^1\s*회\s*(?:제공량|분|섭취량)\s*당$/.test(printedText)) return { ...common, type: 'per_serving', count: '1', countUnit: '회분', needsUnitWeight: true };
+  const bare = printedText.match(new RegExp(`^(\\d+(?:\\.\\d+)?)\\s*${piece}\\s*당$`, 'i'));
+  if (bare && isPiece(bare[2])) return { ...common, type: 'per_unit', count: bare[1], countUnit: bare[2], needsUnitWeight: true };
+  throw Error('영양정보 기준의 양과 단위를 입력해 주세요.');
 }
 export function resolveNutritionBasis(text: string, original: NutritionBasis): NutritionBasis {
   // Keep explicit OCR structure when the displayed text is unchanged (e.g. 영문 표기).
