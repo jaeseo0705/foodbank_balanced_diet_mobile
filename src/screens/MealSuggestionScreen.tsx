@@ -75,7 +75,7 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
           </View>)}
         </View>)}
         {!!result.staffNotes.length && <View testID="meal-staff-notes" style={styles.staff}><Text style={shared.subheading}>담당자 참고 (인쇄되지 않음)</Text>{result.staffNotes.map((note, i) => <Text key={i} style={shared.body}>· {note}</Text>)}</View>}
-        <Text style={shared.note}>AI가 만든 제안입니다. 직원이 확인한 뒤 안내해 주세요. 의료적인 판단을 대신하지 않습니다.</Text>
+        <Text style={shared.note}>AI가 제안한 식단입니다. 몸에 맞지 않거나 치료 중인 병이 있으면 의사와 상의하세요.</Text>
       </View>}
       {/* What is sent is for staff only; the result screen is the one shown to the person. */}
       {!result && <>

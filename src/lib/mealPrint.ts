@@ -72,7 +72,7 @@ export function mealPlanHtml(plan: MealPlan, person: string, planDate: string): 
   <section class="details">
     ${!first.length && rest.length ? `<div class="keep">${ridge}<div class="cautions" style="margin-bottom:6mm"><h3>주의할 점</h3>${rest.map(caution).join('')}</div></div>${details}` : details.replace('<section class="day">', `<section class="day">${ridge}`)}
     ${first.length && rest.length ? `<div class="cautions more"><h3>더 주의할 점</h3>${rest.map(caution).join('')}</div>` : ''}
-    <div class="note">AI가 만든 식단 제안을 담당자가 확인해 드리는 것입니다. 몸 상태에 맞지 않으면 담당자나 의료진과 상의해 주세요.</div>
+    <div class="note">AI가 제안한 식단입니다. 몸에 맞지 않거나 치료 중인 병이 있으면 의사와 상의하세요.</div>
   </section>
   </body></html>`;
 }
