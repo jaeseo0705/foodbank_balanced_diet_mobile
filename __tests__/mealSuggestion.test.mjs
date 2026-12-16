@@ -1,7 +1,7 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { redact, outgoing, readMealPlan, claudeRequest, handle, planFrom, repeated, MODEL } = await import('../supabase/functions/meal-suggestion/index.ts');
+const { redact, outgoing, readMealPlan, claudeRequest, handle, planFrom, repeated, notReceived, MODEL } = await import('../supabase/functions/meal-suggestion/index.ts');
 
 const profile = () => ({ age: 79, gender: '여', specialNotes: '당뇨. 연락처 010-1234-5678, 서울시 강남구 역삼로 12길 5, 101동 1203호', memo: '이가 약함 a.b@c.kr',
   consultations: [{ date: '2026-12-10', note: '혈당 관리 중. 주민번호 470312-2123456' }, { date: '2026-12-01', note: '' }],
@@ -84,4 +84,10 @@ test('a plan that repeats the same menu is flagged for staff', () => {
   assert.equal(repeated(anyMeal([[['점심', '제육 1/7']], [['저녁', '제육 1/7']], [['점심', '제육볶음 1/7'], ['아침', '베이글 1개']]])), false); // different words: '제육' vs '제육볶음'
   assert.equal(repeated(anyMeal([[['점심', '제육 1/7']], [['저녁', '제육 1/7']], [['아침', '제육 1/7']]])), true);  // main food three days running
   assert.equal(repeated(anyMeal([[['아침', '야쿠르트 1개']], [['점심', '야쿠르트 1개']], [['저녁', '야쿠르트 1개']]])), false); // a drink a day is fine
+});
+test('food that was neither received nor basic is reported, so tofu or eggs are never assumed', () => {
+  const data = outgoing(profile(), {});
+  const meal = (uses, extra) => ({ summary: '', leftovers: [], cautions: [], staffNotes: [], days: [{ day: '1일차', meals: [{ time: '점심', short: 'x', menu: 'x', uses, extra, steps: [] }] }] });
+  assert.deepEqual(notReceived(meal(['즉석밥 1개', '단팥빵 1개'], ['밥 2/3공기', '김치 조금', '간장 1숟가락']), data), []);
+  assert.deepEqual(notReceived(meal(['두부 반 모'], ['달걀 2개', '밥 1공기']), data), ['두부', '달걀']);
 });

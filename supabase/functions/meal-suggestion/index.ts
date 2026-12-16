@@ -62,7 +62,9 @@ export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 �
 결과는 종이에 큰 글씨로 인쇄해 어르신께 드립니다. 짧고 쉽게 쓰되, 필요한 정보는 빠뜨리지 마세요.
 - 며칠치를 짤지는 받은 식품의 양을 보고 정하세요. 최소 1일, 최대 ${MAX_DAYS}일입니다. 받은 식품과 상관없는 끼니로 날짜를 채우지 마세요.
 - 받은 식품을 최대한 쓰되, 받은 수량을 넘겨 쓰지 마세요. 다 쓰지 못하고 남는 식품은 leftovers에 적으세요.
-- 쌀(밥), 김치, 간장, 소금, 식용유는 집에 있다고 봅니다. 그 밖에 필요한 재료는 extra에 최소한으로 적으세요.
+- 집에 있다고 보는 기본 재료는 밥(쌀), 김치, 간장, 소금, 식용유, 물뿐입니다. 메뉴는 받은 식품과 이 기본 재료만으로 만드세요. 두부, 달걀, 채소, 고기처럼 받지 않은 재료는 메뉴 이름, 재료, 만드는 법 어디에도 쓰지 마세요.
+- extra에는 쓰는 기본 재료와 그 양만 적으세요(예: "밥 2/3공기", "김치 조금"). 사야 하는 재료는 없습니다.
+- 주의할 점(cautions)은 반드시 1개 이상 쓰고, 특이사항·비고·상담내용에 건강 상태가 있으면 2~4개를 쓰세요.
 - 1일차는 배분 다음 날입니다. 모든 날을 아침·점심·저녁 세 끼 모두 채우세요.
 - 사람이 실제로 먹는 평범한 식단처럼 짜세요. 아침은 가볍게(빵, 죽, 누룽지, 밥과 국), 점심과 저녁은 밥 위주로 하고, 빵은 저녁에 넣지 마세요.
 - 같은 주재료(예: 제육, 콜리플라워)는 이틀 연속 쓰지 말고, 같은 날 두 끼에 쓰지 마세요. 많이 남는 주재료는 억지로 쓰지 말고 leftovers에 적고, 오래 둘 것은 tip에 냉동 보관을 안내하세요.
@@ -96,10 +98,10 @@ export const TOOL = {
             short: text('식단표 칸에 넣을 아주 짧은 이름 (8자 이내, 예: "제육 덮밥")'),
             menu: text('메뉴 이름 (15자 이내)'),
             uses: list('이 끼니에 쓰는 받은 식품과 양, 짧은 이름으로 (예: "베이글 1개")'),
-            extra: list('집에 있는 기본 재료 외에 더 필요한 재료와 양 (예: "밥 2/3공기")'),
+            extra: list('이 끼니에 쓰는 기본 재료(밥, 김치, 간장, 소금, 식용유, 물)와 양만 (예: "밥 2/3공기")'),
             steps: list('만드는 법, 1~3단계, 각 20자 이내'),
             tip: text('한 줄 팁 (25자 이내, 선택)') } } } } } },
-      cautions: { type: 'array', maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['title', 'reason'],
+      cautions: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['title', 'reason'],
         properties: { title: text('주의할 점 제목 (12자 이내, 예: "짜게 먹지 않기")'), reason: text('짧은 이유 (25자 이내)') } },
         description: '어르신께 드리는 주의할 점, 중요한 것부터' },
       staffNotes: list('담당자만 볼 참고 사항 (어르신 종이에는 인쇄하지 않음)'),
@@ -116,7 +118,7 @@ export function readMealPlan(value: unknown): MealPlan {
   if (!plan || !Array.isArray(plan.days) || !plan.days.length) throw Error('AI_ANSWER_INVALID');
   const days = plan.days.slice(0, MAX_DAYS).map((day: any) => ({
     meals: (Array.isArray(day?.meals) ? day.meals : []).slice(0, 3).filter((meal: any) => typeof meal?.menu === 'string' && meal.menu.trim())
-      .map((meal: any): Meal => ({ time: ['아침', '점심', '저녁'].includes(meal.time) ? meal.time : '식사', short: limit(typeof meal.short === 'string' && meal.short.trim() ? meal.short : meal.menu, 20),
+      .map((meal: any): Meal => ({ time: ['아침', '점심', '저녁'].includes(meal.time) ? meal.time : '식사', short: limit(typeof meal.short === 'string' && meal.short.trim() ? meal.short : meal.menu, 8),
         menu: limit(meal.menu, 40), uses: texts(meal.uses, 8), extra: texts(meal.extra, 6), steps: texts(meal.steps, 3, 50),
         ...(typeof meal.tip === 'string' && meal.tip.trim() ? { tip: limit(meal.tip, 60) } : {}) })),
   })).filter((day: { meals: Meal[] }) => day.meals.length).map((day: { meals: Meal[] }, i: number) => ({ day: `${i + 1}일차`, meals: day.meals }));
@@ -141,6 +143,18 @@ export function repeated(plan: MealPlan): boolean {
   const drink = /경관식|음료|우유|야쿠르트|주스|두유|채움|물$/;
   const daily = (i: number) => new Set(plan.days[i]?.meals.flatMap(meal => meal.uses.map(item)).filter(name => name && !drink.test(name)));
   return plan.days.some((_, i) => i >= 2 && [...daily(i)].some(name => daily(i - 1).has(name) && daily(i - 2).has(name)));
+}
+
+/** Basic food every home is assumed to have. Anything else must be something the person received. */
+export const PANTRY = ['밥', '쌀', '김치', '간장', '소금', '식용유', '기름', '물'];
+const bare = (text: string) => text.normalize('NFKC').replace(/(?:[\d./~약]+|반|한|두|세)\s*(?:개|캔|g|kg|ml|mL|L|조각|봉|팩|병|공기|컵|숟가락|큰술|작은술|모|쪽|줌|장|마리)|[\d./~]+|조금|약간|적당량|\s+/g, '');
+/** Food in the plan that was neither received nor basic food: "두부", "달걀". */
+export function notReceived(plan: MealPlan, data: Outgoing): string[] {
+  const received = data.items.flatMap(item => [item.name, ...item.parts]).map(bare).filter(Boolean);
+  const known = (name: string) => PANTRY.some(p => name.startsWith(p)) || received.some(r => r.includes(name) || name.includes(r) || [...name].filter(c => r.includes(c)).length >= 2);
+  const found = new Set<string>();
+  for (const day of plan.days) for (const meal of day.meals) for (const use of [...meal.uses, ...meal.extra]) { const name = bare(use); if (name && !known(name)) found.add(name); }
+  return [...found];
 }
 
 /** The meal_plan tool call; if Claude answered in text instead, the JSON object in that text. */
@@ -204,6 +218,9 @@ export async function handle(request: Request, env: (name: string) => string | u
   try {
     const plan = readMealPlan(planFrom(result?.content));
     if (repeated(plan)) plan.staffNotes.unshift('같은 메뉴가 여러 번 나옵니다. 필요하면 다시 추천을 눌러 주세요.');
+    const unknown = notReceived(plan, data);
+    if (unknown.length) plan.staffNotes.unshift(`받지 않은 재료가 들어 있습니다: ${unknown.join(', ')}. 다시 추천을 눌러 주세요.`);
+    if (!plan.cautions.length) plan.staffNotes.unshift('주의할 점이 비어 있습니다. 필요하면 다시 추천을 눌러 주세요.');
     return reply({ outgoing: data, plan });
   } catch { console.error('claude answer invalid', result?.stop_reason ?? ''); return reply({ error: 'AI_ANSWER_INVALID' }, 502); }
 }
