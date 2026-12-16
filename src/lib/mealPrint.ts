@@ -50,7 +50,8 @@ export function mealPlanHtml(plan: MealPlan, person: string, planDate: string): 
   const cell = (day: MealPlan['days'][number], time: string) => escape(day.meals.find(meal => meal.time === time)?.short ?? '');
   const table = `<table class="grid"><tr><th class="corner"></th>${times.map(t => `<th>${t}</th>`).join('')}</tr>${plan.days.map((day, i) =>
     `<tr><th>${i + 1}일</th>${times.map(t => `<td>${cell(day, t)}</td>`).join('')}</tr>`).join('')}</table>`;
-  const caution = (c: MealPlan['cautions'][number]) => `<div class="caution"><b>${escape(c.title)}</b>${c.reason ? ` · ${escape(c.reason)}` : ''}</div>`;
+  // Bold action on its own line, the reason under it: the line always breaks in the same place.
+  const caution = (c: MealPlan['cautions'][number]) => `<div class="caution"><b>${escape(c.title)}</b>${c.reason ? `<span>${escape(c.reason)}</span>` : ''}</div>`;
   const first = plan.cautions.slice(0, firstPageCautions(plan.days.length)), rest = plan.cautions.slice(first.length);
   const details = plan.days.map(day => `<section class="day"><h2>${escape(day.day)}</h2>${day.meals.map(meal => `<div class="meal">
     <div class="menu"><span class="time">${escape(meal.time)}</span>${escape(meal.menu)}</div>
@@ -62,7 +63,7 @@ export function mealPlanHtml(plan: MealPlan, person: string, planDate: string): 
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>이렇게 먹으면 좋아요</title><style>
   @page { size: A4; margin: 12mm; }
   * { box-sizing: border-box; }
-  body { font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: #111; margin: 0; font-size: 18pt; line-height: 1.4; }
+  body { font-family: -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: #111; margin: 0; font-size: 18pt; line-height: 1.4; word-break: keep-all; overflow-wrap: break-word; }
   /* Page 1 is exactly one page: the meadow sits on its bottom edge. Its content is capped (see coverLeftovers, firstPageCautions). */
   .cover { position: relative; height: 270mm; page-break-after: always; }
   .keep { page-break-inside: avoid; break-inside: avoid; }
@@ -76,7 +77,7 @@ export function mealPlanHtml(plan: MealPlan, person: string, planDate: string): 
   .grid th, .grid td { border: 1.2pt solid #444; padding: 2.2mm 1mm; text-align: center; font-size: 20pt; font-weight: 400; line-height: 1.25; }
   .grid th { background: #ececec; font-weight: 700; } .grid .corner { width: 15%; }
   .cautions { border: 2pt solid #111; border-radius: 3mm; padding: 2mm 4mm; } .cautions h3 { margin: 0 0 1mm; font-size: 19pt; }
-  .caution { font-size: 19pt; line-height: 1.5; } .caution b { font-weight: 700; }
+  .caution { font-size: 19pt; line-height: 1.4; margin-bottom: 1.5mm; } .caution b { display: block; font-weight: 700; } .caution span { display: block; padding-left: 4mm; }
   .meadow { position: absolute; left: 0; right: 0; bottom: 0; display: block; width: 100%; height: 11mm; }
   .details { } .ridge { display: block; width: 100%; height: 9mm; margin-bottom: 4mm; }
   .day { page-break-inside: avoid; margin-bottom: 6mm; }

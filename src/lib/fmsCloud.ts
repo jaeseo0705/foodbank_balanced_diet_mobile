@@ -232,7 +232,7 @@ export function createFmsClient(onExpired: () => void) {
   // Only the plan, the person and nutrition per product go out; the server reads the rest itself.
   async function mealSuggestion(mode: 'preview' | 'suggest', planId: string, recipientId: string, nutrition: Record<string, Record<string, number>>): Promise<MealSuggestionReply> {
     const jwt = await token(), current = generation;
-    const reply = await request('/functions/v1/meal-suggestion', { token: jwt, body: { mode, planId, recipientId, nutrition }, timeoutMs: mode === 'suggest' ? 120000 : 25000 });
+    const reply = await request('/functions/v1/meal-suggestion', { token: jwt, body: { mode, planId, recipientId, nutrition }, timeoutMs: mode === 'suggest' ? 170000 : 25000 });
     if (generation !== current) throw Error('다시 로그인해 주세요.');
     return readMealSuggestion(reply, mode);
   }

@@ -9,7 +9,9 @@
 // The Claude API key is a Supabase secret named ANTHROPIC_API_KEY. It never reaches the app.
 // This file is self-contained so that it can be pasted into the Supabase dashboard editor.
 
-export const MODEL = 'claude-sonnet-5-5';
+export const MODEL = 'claude-opus-5-5';
+// Opus 5.5 always thinks first; low effort keeps the thinking short enough to finish well within the time limits.
+export const EFFORT = 'low';
 export const MAX_DAYS = 7;
 const limit = (text: unknown, max: number) => String(text ?? '').trim().slice(0, max);
 
@@ -65,6 +67,12 @@ export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 �
 - 집에 있다고 보는 기본 재료는 밥(쌀), 김치, 간장, 소금, 식용유, 물뿐입니다. 메뉴는 받은 식품과 이 기본 재료만으로 만드세요. 두부, 달걀, 채소, 고기처럼 받지 않은 재료는 메뉴 이름, 재료, 만드는 법 어디에도 쓰지 마세요.
 - extra에는 쓰는 기본 재료와 그 양만 적으세요(예: "밥 2/3공기", "김치 조금"). 사야 하는 재료는 없습니다.
 - 주의할 점(cautions)은 반드시 1개 이상 쓰고, 특이사항·비고·상담내용에 건강 상태가 있으면 2~4개를 쓰세요.
+- 주의할 점은 이 분의 건강 상태와 받은 식품에서 나온 내용만 쓰세요. 위의 식단 짜는 규칙(곁들임, 밥 양, 반복 금지 등)을 옮겨 적지 마세요.
+- title은 해야 할 행동, reason은 그 이유가 되는 구체적인 사실을 쓰세요. 말투는 "~하세요", "~있어요"로 통일하세요.
+  좋은 예: {"title": "단 음료는 하루 1병", "reason": "야쿠르트 1병에 당류가 21g 있어요"}
+  좋은 예: {"title": "국물은 남기세요", "reason": "제육볶음 한 봉지에 나트륨이 많이 들어 있어요"}
+  나쁜 예: {"title": "경관식은 곁들임", "reason": "식사 대신 말고 같이 드세요"} (식단 규칙을 옮겨 적음)
+  나쁜 예: {"title": "밥은 정해진 양만", "reason": "밥은 2/3공기"} (이유가 없음)
 - 1일차는 배분 다음 날입니다. 모든 날을 아침·점심·저녁 세 끼 모두 채우세요.
 - 사람이 실제로 먹는 평범한 식단처럼 짜세요. 아침은 가볍게(빵, 죽, 누룽지, 밥과 국), 점심과 저녁은 밥 위주로 하고, 빵은 저녁에 넣지 마세요.
 - 같은 주재료(예: 제육, 콜리플라워)는 이틀 연속 쓰지 말고, 같은 날 두 끼에 쓰지 마세요. 많이 남는 주재료는 억지로 쓰지 말고 leftovers에 적고, 오래 둘 것은 tip에 냉동 보관을 안내하세요.
@@ -102,7 +110,7 @@ export const TOOL = {
             steps: list('만드는 법, 1~3단계, 각 20자 이내'),
             tip: text('한 줄 팁 (25자 이내, 선택)') } } } } } },
       cautions: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['title', 'reason'],
-        properties: { title: text('주의할 점 제목 (12자 이내, 예: "짜게 먹지 않기")'), reason: text('짧은 이유 (25자 이내)') } },
+        properties: { title: text('해야 할 행동 (12자 이내, 예: "국물은 남기세요")'), reason: text('그 이유가 되는 구체적인 사실 (25자 이내)') } },
         description: '어르신께 드리는 주의할 점, 중요한 것부터' },
       staffNotes: list('담당자만 볼 참고 사항 (어르신 종이에는 인쇄하지 않음)'),
     },
@@ -175,9 +183,9 @@ export function claudeRequest(data: Outgoing) {
     `상담내용:${data.consultations.length ? '\n' + data.consultations.map(row => `- ${row.date ? row.date + ' ' : ''}${row.note}`).join('\n') : ' 없음'}`,
     `받은 식품:\n${data.items.map(item => `- ${item.name} ${item.quantity}${item.unit}${item.parts.length ? ` (실제: ${item.parts.join(', ')})` : ''}${Object.keys(item.perUnit).length ? ` / 1${item.unit}당 ${Object.entries(item.perUnit).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}`).join('\n')}`,
   ];
-  // Up-front thinking is off: with it on, Sonnet 5.5 spent most of the output limit thinking and the plan was cut off.
-  // The checks after the answer (repeats, food not received, missing cautions) catch rules it misses.
-  return { model: MODEL, max_tokens: 16000, thinking: { type: 'between_tools' }, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
+  // max_tokens covers thinking plus the plan. The checks after the answer (repeats, food not received,
+  // missing cautions) still catch rules it misses.
+  return { model: MODEL, max_tokens: 20000, output_config: { effort: EFFORT }, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
     messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 식단을 제안해 주세요. 며칠치인지는 받은 식품의 양을 보고 정하세요(최대 ${MAX_DAYS}일). 답은 반드시 meal_plan 도구 하나로만 주세요.` }] };
 }
 
