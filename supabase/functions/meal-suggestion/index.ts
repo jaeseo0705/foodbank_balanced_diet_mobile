@@ -13,6 +13,7 @@ export const MODEL = 'claude-opus-5-5';
 // Opus 5.5 always thinks first; medium (its default) is needed to put together meals people actually eat.
 export const EFFORT = 'medium';
 export const MAX_DAYS = 7;
+export const MIN_DAYS = 3;
 const limit = (text: unknown, max: number) => String(text ?? '').trim().slice(0, max);
 
 /** Patterns that must never leave the server, even when a staff member typed them into a note. */
@@ -62,35 +63,43 @@ export function outgoing(profile: Profile, nutrition: Record<string, Nutrition>)
 
 export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 도우미입니다. 이용자가 이번에 받은 식품으로 식단을 짭니다.
 결과는 종이에 큰 글씨로 인쇄해 어르신께 드립니다. 짧고 쉽게 쓰되, 필요한 정보는 빠뜨리지 마세요.
-- 며칠치를 짤지는 받은 식품의 양을 보고 정하세요. 최소 1일, 최대 ${MAX_DAYS}일입니다. 받은 식품과 상관없는 끼니로 날짜를 채우지 마세요.
-- 받은 식품을 최대한 쓰되, 받은 수량을 넘겨 쓰지 마세요. 다 쓰지 못하고 남는 식품은 leftovers에 적으세요.
-- 집에 있다고 보는 기본 재료는 밥(쌀), 김치, 간장, 소금, 식용유, 물뿐입니다. 메뉴는 받은 식품과 이 기본 재료만으로 만드세요. 두부, 달걀, 채소, 고기처럼 받지 않은 재료는 메뉴 이름, 재료, 만드는 법 어디에도 쓰지 마세요.
-- extra에는 쓰는 기본 재료와 그 양만 적으세요(예: "밥 2/3공기", "김치 조금"). 사야 하는 재료는 없습니다.
-- 주의할 점(cautions)은 반드시 1개 이상 쓰고, 특이사항·비고·상담내용에 건강 상태가 있으면 2~4개를 쓰세요.
-- 주의할 점은 이 분의 건강 상태와 받은 식품에서 나온 내용만 쓰세요. 위의 식단 짜는 규칙(곁들임, 밥 양, 반복 금지 등)을 옮겨 적지 마세요.
-- title은 해야 할 행동, reason은 그 이유가 되는 구체적인 사실을 쓰세요. 말투는 "~하세요", "~있어요"로 통일하세요.
+
+[기간]
+- 1일차는 배분 다음 날입니다. 최소 ${MIN_DAYS}일, 최대 ${MAX_DAYS}일을 짜고, 모든 날을 아침·점심·저녁 세 끼 모두 채우세요.
+- 받은 식품이 넉넉하면 날을 늘리고, 적더라도 ${MIN_DAYS}일은 반드시 짜세요.
+
+[재료]
+- 집에 있다고 보는 기본 재료는 밥(쌀), 김치, 간장, 소금, 식용유, 물뿐입니다. 메뉴는 받은 식품과 이 기본 재료만으로 만드세요. 두부, 달걀, 채소, 고기처럼 받지 않은 재료는 어디에도 쓰지 마세요.
+- 모든 끼니에 받은 식품을 하나 이상 넣으세요(uses는 비울 수 없습니다). 야쿠르트, 경관식 같은 받은 음료를 곁들여도 받은 식품을 넣은 것입니다.
+- 받은 수량을 넘겨 쓰지 마세요. 한 봉지·한 통짜리는 여러 끼니로 나눠 쓸 수 있습니다(예: "제육볶음 1/4봉"). 다 쓰지 못한 식품은 leftovers에 적으세요.
+- extra에는 쓰는 기본 재료와 양만 적으세요(예: "밥 2/3공기", "김치 조금").
+- 제품명은 짧게 쓰세요. 예: "널담 고단백 저당 배꼽 베이글 플레인" → "베이글".
+
+[상차림]
+- 끼니는 요리 하나가 아니라 한국 가정의 한 상으로 짜세요. menu에는 차리는 것을 쉼표로 나열하세요. 예: "밥, 제육볶음, 김치", "밥, 콜리플라워 볶음, 김치", "베이글, 야쿠르트", "누룽지, 김치".
+- 아침은 가볍게, 점심과 저녁은 밥과 반찬으로 하고, 빵은 저녁에 넣지 마세요. 조리가 쉽고 돈이 들지 않게 하세요.
+- 한국 가정에서 실제로 먹는 반찬·요리 이름만 쓰세요. 재료 이름에 조리법을 붙여 새 요리를 지어내지 마세요(나쁜 예: 김치국밥, 콜리 국, 콜리 찜, 김치 밥).
+- short는 그 끼니의 중심 반찬이나 주식입니다. "밥"만 쓰지 마세요. 받은 식품 없이 밥과 김치만 차리는 끼니는 만들지 마세요.
+- 경관식·영양음료·우유·야쿠르트 같은 마실 것은 끼니를 대신하지 않고 곁들임으로만 쓰세요.
+
+[다양하게]
+- 같은 끼니 자리에는 이틀 연속 같은 중심 음식을 넣지 마세요(예: 1일 점심과 2일 점심이 모두 제육볶음이면 안 됨). 같은 식품을 다른 끼니 자리로 옮겨 쓰는 것은 괜찮습니다(예: 1일 점심 제육볶음, 2일 저녁 제육볶음).
+- 같은 상차림(menu)은 식단 전체에서 2번까지만 쓰세요.
+- 김치가 중심인 요리(김치볶음밥, 김치찌개 등)는 식단 전체에서 2번까지, 이틀 연속은 피하세요.
+- 같은 음료를 같은 끼니 자리에 3일 연속 넣지 말고 여러 끼니에 나눠 넣으세요. 특이사항이나 상담내용에 매일 먹어야 한다고 적혀 있으면 예외입니다.
+
+[주의할 점]
+- cautions는 반드시 1개 이상 쓰고, 특이사항·비고·상담내용에 건강 상태가 있으면 2~4개를 쓰세요.
+- 이 분의 건강 상태와 받은 식품에서 나온 내용만 쓰세요. 위의 식단 짜는 규칙을 옮겨 적지 마세요.
+- title은 해야 할 행동, reason은 그 이유가 되는 구체적인 사실입니다. 말투는 "~하세요", "~있어요"로 통일하세요.
   좋은 예: {"title": "단 음료는 하루 1병", "reason": "야쿠르트 1병에 당류가 21g 있어요"}
   좋은 예: {"title": "국물은 남기세요", "reason": "제육볶음 한 봉지에 나트륨이 많이 들어 있어요"}
   나쁜 예: {"title": "경관식은 곁들임", "reason": "식사 대신 말고 같이 드세요"} (식단 규칙을 옮겨 적음)
-  나쁜 예: {"title": "밥은 정해진 양만", "reason": "밥은 2/3공기"} (이유가 없음)
-- 1일차는 배분 다음 날입니다. 모든 날을 아침·점심·저녁 세 끼 모두 채우세요.
-- 끼니는 요리 하나가 아니라 한국 가정의 한 상으로 짜세요. menu에는 그 끼니에 차리는 것을 쉼표로 나열하세요. 예: "밥, 제육볶음, 김치", "밥, 콜리플라워 볶음, 김치", "베이글, 야쿠르트", "누룽지, 김치". 아침은 가볍게, 점심과 저녁은 밥과 반찬으로 하고, 빵은 저녁에 넣지 마세요.
-- 한국 가정에서 실제로 먹는 반찬·요리 이름만 쓰세요. 재료 이름에 조리법을 붙여 새 요리를 지어내지 마세요(나쁜 예: 김치국밥, 콜리 국, 콜리 찜, 김치 밥).
-- 같은 주재료(예: 제육, 콜리플라워)는 이틀 연속 쓰지 말고, 같은 날 두 끼에 쓰지 마세요. 많이 남는 주재료는 억지로 쓰지 말고 leftovers에 적고, 오래 둘 것은 tip에 냉동 보관을 안내하세요.
-- 모든 끼니에 받은 식품을 하나 이상 넣으세요(uses는 비울 수 없습니다). 받은 식품 없이 밥과 김치만으로 차리는 끼니는 만들지 마세요.
-- 같은 끼니 자리(예: 1일 점심과 2일 점심)에 이틀 연속 같은 중심 음식(short)을 넣지 마세요. 밥은 중심 음식이 아니니 short에 "밥"만 쓰지 마세요.
-- 김치가 중심인 요리(김치볶음밥, 김치찌개 등)도 주재료로 보고, 이틀 연속 쓰지 말고 식단 전체에서 2번까지만 쓰세요.
-- 같은 메뉴를 반복하지 마세요. 같은 메뉴 이름은 식단 전체에서 최대 2번까지이고, 이어진 날의 같은 끼니(예: 1일 점심과 2일 점심)에는 같은 메뉴를 넣지 마세요.
-- 받은 식품으로 이 규칙을 모두 지키며 채울 수 있는 날까지만 짜세요. 끼니를 채우려고 규칙을 어기지 말고 일수를 줄이세요(1~2일이어도 괜찮습니다).
-- 경관식·영양음료·우유·음료 같은 마실 것은 끼니를 대신하지 말고 곁들임으로만 쓰세요. 같은 마실 것이나 같은 곁들임을 3일 연속 같은 끼니에 넣지 말고, 여러 끼니와 날에 고르게 나눠 넣으세요. 특이사항이나 상담내용에 매일 먹어야 한다고 적혀 있으면 그때만 예외입니다.
-- 다양하게 짤 수 없을 만큼 받은 식품이 적으면, 같은 메뉴로 날짜를 채우지 말고 일수를 줄이세요.
-- 제품명은 짧게 쓰세요. 예: "널담 고단백 저당 배꼽 베이글 플레인" → "베이글".
-- 조리가 쉽고 비용이 적게 드는 메뉴로 하세요.
-- 나이, 성별, 특이사항, 비고, 상담내용의 건강 상태나 식사 어려움(혈당, 치아, 혼자 거주 등)을 고려하세요. 진단하거나 약을 권하지 마세요.
-- 어르신께 드리는 내용과 담당자에게 알리는 내용을 나누세요. 담당자가 확인하거나 안내할 일은 staffNotes에만 적으세요.
-- 이용자를 특정할 수 있는 정보는 쓰지 마세요. 모두 쉬운 한국어로 쓰세요.
-- 식단 방향은 따로 쓰지 말고 주의할 점(cautions)에만 담으세요.
-- 답을 내기 전에 모든 끼니를 다시 보고, 실제로 집에서 차려 먹을 만한 상인지 확인하세요. 어색한 끼니는 고치세요.
+- 나이, 성별, 건강 상태, 식사 어려움(혈당, 치아, 혼자 거주 등)을 고려하되, 진단하거나 약을 권하지 마세요.
+- 담당자가 확인하거나 안내할 일은 staffNotes에만 적으세요. 이용자를 특정할 수 있는 정보는 쓰지 마세요.
+
+[마무리]
+- 답을 내기 전에 모든 끼니를 다시 보고, 실제로 집에서 차려 먹을 만한 상인지, 위 규칙을 지켰는지 확인해 고치세요.
 - 글자 수 제한: short 8자, menu 25자, steps 각 20자(최대 3개), tip 25자, caution title 12자, caution reason 25자.`;
 
 const text = (description: string) => ({ type: 'string', description });
@@ -102,7 +111,7 @@ export const TOOL = {
     type: 'object', additionalProperties: false, required: ['days', 'leftovers', 'cautions', 'staffNotes'],
     properties: {
       leftovers: list('식단에 다 쓰지 못하고 남는 받은 식품 (예: "야채채움 퍼플 3개")'),
-      days: { type: 'array', minItems: 1, maxItems: MAX_DAYS, items: {
+      days: { type: 'array', minItems: MIN_DAYS, maxItems: MAX_DAYS, items: {
         type: 'object', additionalProperties: false, required: ['meals'],
         properties: { meals: { type: 'array', minItems: 1, maxItems: 3, items: {
           type: 'object', additionalProperties: false, required: ['time', 'short', 'menu', 'uses', 'extra', 'steps'],
@@ -158,10 +167,7 @@ export function repeated(plan: MealPlan): boolean {
   if (plan.days.some((day, i) => i > 0 && day.meals.some(meal => plan.days[i - 1].meals.some(other => other.time === meal.time && key(other.short) === key(meal.short))))) return true;
   const kimchi = (i: number) => (plan.days[i]?.meals ?? []).some(meal => /김치(?:볶음|찌개|전|국|비빔|덮밥|밥)/.test(meal.short + meal.menu));
   if (plan.days.filter((_, i) => kimchi(i)).length > 2 || plan.days.some((_, i) => i > 0 && kimchi(i) && kimchi(i - 1))) return true;
-  // The same main food (not a drink) on three days running, at any meal ("제육" every day).
-  const drink = /경관식|음료|우유|야쿠르트|주스|두유|채움|물$/;
-  const daily = (i: number) => new Set(plan.days[i]?.meals.flatMap(meal => meal.uses.map(item)).filter(name => name && !drink.test(name)));
-  return plan.days.some((_, i) => i >= 2 && [...daily(i)].some(name => daily(i - 1).has(name) && daily(i - 2).has(name)));
+  return false;
 }
 
 /** Basic food every home is assumed to have. Anything else must be something the person received. */
@@ -197,7 +203,7 @@ export function claudeRequest(data: Outgoing) {
   // max_tokens covers thinking plus the plan. The checks after the answer (repeats, food not received,
   // missing cautions) still catch rules it misses.
   return { model: MODEL, max_tokens: 32000, output_config: { effort: EFFORT }, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
-    messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 식단을 제안해 주세요. 며칠치인지는 받은 식품의 양을 보고 정하세요(최대 ${MAX_DAYS}일). 답은 반드시 meal_plan 도구 하나로만 주세요.` }] };
+    messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 식단을 제안해 주세요. 며칠치인지는 받은 식품의 양을 보고 ${MIN_DAYS}~${MAX_DAYS}일 사이로 정하세요. 답은 반드시 meal_plan 도구 하나로만 주세요.` }] };
 }
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
@@ -242,6 +248,7 @@ export async function handle(request: Request, env: (name: string) => string | u
     const unknown = notReceived(plan, data);
     if (unknown.length) plan.staffNotes.unshift(`받지 않은 재료가 들어 있습니다: ${unknown.join(', ')}. 다시 추천을 눌러 주세요.`);
     if (!plan.cautions.length) plan.staffNotes.unshift('주의할 점이 비어 있습니다. 필요하면 다시 추천을 눌러 주세요.');
+    if (plan.days.length < MIN_DAYS) plan.staffNotes.unshift(`${MIN_DAYS}일보다 짧게 나왔습니다. 다시 추천을 눌러 주세요.`);
     return reply({ outgoing: data, plan });
   } catch { console.error('claude answer invalid', result?.stop_reason ?? ''); return reply({ error: 'AI_ANSWER_INVALID' }, 502); }
 }
