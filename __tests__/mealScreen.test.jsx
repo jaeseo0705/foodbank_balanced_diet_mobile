@@ -93,11 +93,11 @@ test('load and save failures keep what was entered and can be retried', async ()
 
 test('after the received items are saved, staff see what will be sent to the AI before asking for meals', async () => {
   client.mealSuggestion = jest.fn(async (mode) => ({ outgoing: { age: 79, gender: '여', specialNotes: '혈당 관리', memo: '', consultations: [{ date: '2026-12-10', note: '밥을 잘 못 드심' }], items: [{ name: '즉석밥', unit: '개', quantity: '3', parts: [], perUnit: {} }] },
-    ...(mode === 'suggest' ? { plan: { summary: '혈당을 고려했습니다.', days: [{ day: '1일차', meals: [{ time: '아침', menu: '즉석밥과 김치', uses: ['즉석밥'], extra: [] }] }], cautions: ['단 음식은 조금만'] } } : {}) }));
+    ...(mode === 'suggest' ? { plan: { summary: '혈당을 고려했습니다.', leftovers: [], staffNotes: ['약 시간 확인 안내'], days: [{ day: '1일차', meals: [{ time: '아침', short: '즉석밥 김치', menu: '즉석밥과 김치', uses: ['즉석밥 1개'], extra: [], steps: ['데운다'] }] }], cautions: [{ title: '단 음식은 조금만', reason: '혈당 관리' }] } } : {}) }));
   await press('meal-person-p1'); await press('received-confirm'); await press('meal-person-p1'); await press('received-suggest');
   expect(client.mealSuggestion).toHaveBeenCalledWith('preview', ids.past, 'p1', expect.any(Object)); expect(shown('meal-outgoing')).toContain('79세'); expect(shown('meal-outgoing')).toContain('혈당 관리');
   expect(byId('meal-suggest-result')).toBeUndefined(); await press('meal-suggest');
-  expect(client.mealSuggestion).toHaveBeenLastCalledWith('suggest', ids.past, 'p1', expect.any(Object)); expect(shown('meal-suggest-result')).toContain('즉석밥과 김치'); expect(shown('meal-suggest-result')).toContain('단 음식은 조금만'); expect(byId('meal-outgoing')).toBeUndefined(); expect(shown('meal-suggestion-screen')).toContain('이렇게 먹으면 좋아요');
+  expect(client.mealSuggestion).toHaveBeenLastCalledWith('suggest', ids.past, 'p1', expect.any(Object)); expect(shown('meal-suggest-result')).toContain('즉석밥과 김치'); expect(shown('meal-suggest-result')).toContain('단 음식은 조금만'); expect(byId('meal-outgoing')).toBeUndefined(); expect(shown('meal-table')).toContain('즉석밥 김치'); expect(shown('meal-staff-notes')).toContain('약 시간'); expect(shown('meal-suggestion-screen')).toContain('이렇게 먹으면 좋아요');
   await press('meal-pdf'); expect(require('expo-print').printToFileAsync).toHaveBeenCalledWith({ html: expect.stringContaining('즉석밥과 김치') });
   expect(require('expo-sharing').shareAsync).toHaveBeenCalledWith('file:///meal.pdf', expect.objectContaining({ mimeType: 'application/pdf' }));
   await press('back-button'); await press('received-suggest'); client.mealSuggestion.mockRejectedValueOnce(new Error('식단 추천을 받지 못했습니다.')); await press('meal-suggest'); expect(shown('meal-suggest-error')).toContain('받지 못했습니다');

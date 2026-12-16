@@ -10,7 +10,7 @@
 // This file is self-contained so that it can be pasted into the Supabase dashboard editor.
 
 export const MODEL = 'claude-sonnet-5-5';
-export const DAYS = 3;
+export const MAX_DAYS = 7;
 const limit = (text: unknown, max: number) => String(text ?? '').trim().slice(0, max);
 
 /** Patterns that must never leave the server, even when a staff member typed them into a note. */
@@ -58,47 +58,64 @@ export function outgoing(profile: Profile, nutrition: Record<string, Nutrition>)
   };
 }
 
-export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 도우미입니다. 이용자가 이번에 받은 식품으로 ${DAYS}일 동안의 아침·점심·저녁 식단을 제안합니다.
-- 받은 식품을 최대한 활용하되, 받은 수량을 넘겨 쓰지 마세요.
-- 쌀, 김치, 간장, 소금, 식용유 같은 기본 재료 외에 필요한 재료는 extra에만 적고 최소한으로 하세요.
+export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 도우미입니다. 이용자가 이번에 받은 식품으로 식단을 짭니다.
+결과는 종이에 큰 글씨로 인쇄해 어르신께 드립니다. 짧고 쉽게 쓰되, 필요한 정보는 빠뜨리지 마세요.
+- 며칠치를 짤지는 받은 식품의 양을 보고 정하세요. 최소 1일, 최대 ${MAX_DAYS}일입니다. 받은 식품과 상관없는 끼니로 날짜를 채우지 마세요.
+- 받은 식품을 최대한 쓰되, 받은 수량을 넘겨 쓰지 마세요. 다 쓰지 못하고 남는 식품은 leftovers에 적으세요.
+- 쌀(밥), 김치, 간장, 소금, 식용유는 집에 있다고 봅니다. 그 밖에 필요한 재료는 extra에 최소한으로 적으세요.
+- 제품명은 짧게 쓰세요. 예: "널담 고단백 저당 배꼽 베이글 플레인" → "베이글".
 - 조리가 쉽고 비용이 적게 드는 메뉴로 하세요.
-- 나이, 성별, 특이사항, 비고, 상담내용에 적힌 건강 상태나 식사 어려움(예: 혈당 관리, 치아 문제)을 고려하세요. 진단하거나 약을 권하지는 마세요.
-- 이용자를 특정할 수 있는 정보는 받지 않았고, 결과에도 쓰지 마세요.
-- 모든 내용은 쉬운 한국어로 쓰세요.`;
+- 나이, 성별, 특이사항, 비고, 상담내용의 건강 상태나 식사 어려움(혈당, 치아, 혼자 거주 등)을 고려하세요. 진단하거나 약을 권하지 마세요.
+- 어르신께 드리는 내용과 담당자에게 알리는 내용을 나누세요. 담당자가 확인하거나 안내할 일은 staffNotes에만 적으세요.
+- 이용자를 특정할 수 있는 정보는 쓰지 마세요. 모두 쉬운 한국어로 쓰세요.
+- 글자 수 제한: summary 25자, short 8자, menu 15자, steps 각 20자(최대 3개), tip 25자, caution title 12자, caution reason 25자.`;
 
+const text = (description: string) => ({ type: 'string', description });
+const list = (description: string) => ({ type: 'array', items: { type: 'string' }, description });
 export const TOOL = {
   name: 'meal_plan',
   description: '이용자를 위한 식단 제안',
   input_schema: {
-    type: 'object', additionalProperties: false, required: ['summary', 'days', 'cautions'],
+    type: 'object', additionalProperties: false, required: ['summary', 'days', 'leftovers', 'cautions', 'staffNotes'],
     properties: {
-      summary: { type: 'string', description: '이 식단의 방향을 한두 문장으로' },
-      days: { type: 'array', minItems: 1, maxItems: 7, items: {
-        type: 'object', additionalProperties: false, required: ['day', 'meals'],
-        properties: { day: { type: 'string', description: '예: 1일차' }, meals: { type: 'array', minItems: 1, maxItems: 3, items: {
-          type: 'object', additionalProperties: false, required: ['time', 'menu', 'uses', 'extra'],
-          properties: { time: { type: 'string', enum: ['아침', '점심', '저녁'] }, menu: { type: 'string' },
-            uses: { type: 'array', items: { type: 'string' }, description: '사용한 받은 식품' },
-            extra: { type: 'array', items: { type: 'string' }, description: '기본 재료 외에 더 필요한 재료' },
-            tip: { type: 'string', description: '조리나 섭취 요령(선택)' } } } } } } },
-      cautions: { type: 'array', items: { type: 'string' }, description: '건강 상태와 관련해 주의할 점' },
+      summary: text('식단 방향 한 줄 (25자 이내)'),
+      leftovers: list('식단에 다 쓰지 못하고 남는 받은 식품 (예: "야채채움 퍼플 3개")'),
+      days: { type: 'array', minItems: 1, maxItems: MAX_DAYS, items: {
+        type: 'object', additionalProperties: false, required: ['meals'],
+        properties: { meals: { type: 'array', minItems: 1, maxItems: 3, items: {
+          type: 'object', additionalProperties: false, required: ['time', 'short', 'menu', 'uses', 'extra', 'steps'],
+          properties: { time: { type: 'string', enum: ['아침', '점심', '저녁'] },
+            short: text('식단표 칸에 넣을 아주 짧은 이름 (8자 이내, 예: "제육 덮밥")'),
+            menu: text('메뉴 이름 (15자 이내)'),
+            uses: list('이 끼니에 쓰는 받은 식품과 양, 짧은 이름으로 (예: "베이글 1개")'),
+            extra: list('집에 있는 기본 재료 외에 더 필요한 재료와 양 (예: "밥 2/3공기")'),
+            steps: list('만드는 법, 1~3단계, 각 20자 이내'),
+            tip: text('한 줄 팁 (25자 이내, 선택)') } } } } } },
+      cautions: { type: 'array', maxItems: 6, items: { type: 'object', additionalProperties: false, required: ['title', 'reason'],
+        properties: { title: text('주의할 점 제목 (12자 이내, 예: "짜게 먹지 않기")'), reason: text('짧은 이유 (25자 이내)') } },
+        description: '어르신께 드리는 주의할 점, 중요한 것부터' },
+      staffNotes: list('담당자만 볼 참고 사항 (어르신 종이에는 인쇄하지 않음)'),
     },
   },
 } as const;
 
-export type MealPlan = { summary: string; days: { day: string; meals: { time: string; menu: string; uses: string[]; extra: string[]; tip?: string }[] }[]; cautions: string[] };
-const texts = (value: unknown, max: number) => Array.isArray(value) ? value.filter(v => typeof v === 'string' && v.trim()).slice(0, max).map(v => limit(v, 200)) : [];
+export type Meal = { time: string; short: string; menu: string; uses: string[]; extra: string[]; steps: string[]; tip?: string };
+export type MealPlan = { summary: string; leftovers: string[]; days: { day: string; meals: Meal[] }[]; cautions: { title: string; reason: string }[]; staffNotes: string[] };
+const texts = (value: unknown, max: number, length = 60) => Array.isArray(value) ? value.filter(v => typeof v === 'string' && v.trim()).slice(0, max).map(v => limit(v, length)) : [];
 /** Claude's answer is checked and trimmed before it reaches the app. */
 export function readMealPlan(value: unknown): MealPlan {
-  const plan = value as Partial<MealPlan> | null;
+  const plan = value as Record<string, any> | null;
   if (!plan || typeof plan.summary !== 'string' || !Array.isArray(plan.days) || !plan.days.length) throw Error('AI_ANSWER_INVALID');
-  const days = plan.days.slice(0, 7).map((day, i) => ({
-    day: limit(day?.day, 20) || `${i + 1}일차`,
-    meals: (Array.isArray(day?.meals) ? day.meals : []).slice(0, 3).filter(meal => typeof meal?.menu === 'string' && meal.menu.trim())
-      .map(meal => ({ time: ['아침', '점심', '저녁'].includes(meal.time) ? meal.time : '식사', menu: limit(meal.menu, 200), uses: texts(meal.uses, 10), extra: texts(meal.extra, 10), ...(typeof meal.tip === 'string' && meal.tip.trim() ? { tip: limit(meal.tip, 300) } : {}) })),
-  })).filter(day => day.meals.length);
+  const days = plan.days.slice(0, MAX_DAYS).map((day: any) => ({
+    meals: (Array.isArray(day?.meals) ? day.meals : []).slice(0, 3).filter((meal: any) => typeof meal?.menu === 'string' && meal.menu.trim())
+      .map((meal: any): Meal => ({ time: ['아침', '점심', '저녁'].includes(meal.time) ? meal.time : '식사', short: limit(typeof meal.short === 'string' && meal.short.trim() ? meal.short : meal.menu, 20),
+        menu: limit(meal.menu, 40), uses: texts(meal.uses, 8), extra: texts(meal.extra, 6), steps: texts(meal.steps, 3, 50),
+        ...(typeof meal.tip === 'string' && meal.tip.trim() ? { tip: limit(meal.tip, 60) } : {}) })),
+  })).filter((day: { meals: Meal[] }) => day.meals.length).map((day: { meals: Meal[] }, i: number) => ({ day: `${i + 1}일차`, meals: day.meals }));
   if (!days.length) throw Error('AI_ANSWER_INVALID');
-  return { summary: limit(plan.summary, 500), days, cautions: texts(plan.cautions, 10) };
+  const cautions = (Array.isArray(plan.cautions) ? plan.cautions : []).filter((c: any) => typeof c?.title === 'string' && c.title.trim()).slice(0, 6)
+    .map((c: any) => ({ title: limit(c.title, 30), reason: limit(c.reason, 60) }));
+  return { summary: limit(plan.summary, 60), leftovers: texts(plan.leftovers, 10), days, cautions, staffNotes: texts(plan.staffNotes, 8, 120) };
 }
 
 /** The meal_plan tool call; if Claude answered in text instead, the JSON object in that text. */
@@ -119,8 +136,8 @@ export function claudeRequest(data: Outgoing) {
     `상담내용:${data.consultations.length ? '\n' + data.consultations.map(row => `- ${row.date ? row.date + ' ' : ''}${row.note}`).join('\n') : ' 없음'}`,
     `받은 식품:\n${data.items.map(item => `- ${item.name} ${item.quantity}${item.unit}${item.parts.length ? ` (실제: ${item.parts.join(', ')})` : ''}${Object.keys(item.perUnit).length ? ` / 1${item.unit}당 ${Object.entries(item.perUnit).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}`).join('\n')}`,
   ];
-  return { model: MODEL, max_tokens: 8000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
-    messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 ${DAYS}일 식단을 제안해 주세요. 답은 반드시 meal_plan 도구 하나로만 주세요.` }] };
+  return { model: MODEL, max_tokens: 12000, system: SYSTEM, tools: [TOOL], tool_choice: { type: 'auto' },
+    messages: [{ role: 'user', content: `${lines.join('\n')}\n\n위 정보로 식단을 제안해 주세요. 며칠치인지는 받은 식품의 양을 보고 정하세요(최대 ${MAX_DAYS}일). 답은 반드시 meal_plan 도구 하나로만 주세요.` }] };
 }
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };

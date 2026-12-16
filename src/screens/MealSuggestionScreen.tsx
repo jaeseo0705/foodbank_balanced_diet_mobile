@@ -56,19 +56,26 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
     <ScrollView contentContainerStyle={shared.scroll}>
       <View><Text style={styles.person}>{recipient.name}</Text><Text style={shared.body}>{planDay(plan.date)} 배분안</Text></View>
       {busy && !result && <View style={styles.waiting}><ActivityIndicator color={colors.primary} /><Text style={shared.body}>AI가 식단을 만들고 있습니다.</Text></View>}
-      {/* Shown to the person, many of them older: large letters throughout. */}
+      {/* Shown to the person, many of them older: the same order and large letters as the printed page. */}
       {result && <View testID="meal-suggest-result" style={styles.result}>
-        <Text style={big.body}>{result.summary}</Text>
-        {result.days.map(day => <View key={day.day} style={styles.card}>
-          <Text style={big.day}>{day.day}</Text>
-          {day.meals.map((meal, i) => <View key={`${meal.time}-${i}`} style={styles.meal}>
-            <Text style={big.menu}>{meal.time} · {meal.menu}</Text>
+        <Text style={[big.body, styles.center]}>{result.summary}</Text>
+        <Text style={[big.sub, styles.count]}>받은 식품으로 {result.days.length}일 식단{result.leftovers.length ? ` · 남는 것: ${result.leftovers.join(', ')}` : ''}</Text>
+        <View testID="meal-table" style={styles.table}>
+          {[['', '아침', '점심', '저녁'], ...result.days.map((day, i) => [`${i + 1}일`, ...['아침', '점심', '저녁'].map(time => day.meals.find(meal => meal.time === time)?.short ?? '')])].map((row, r) =>
+            <View key={r} style={styles.tableRow}>{row.map((text, c) => <Text key={c} style={[big.cell, c === 0 && styles.firstCell, (r === 0 || c === 0) && styles.headCell]}>{text}</Text>)}</View>)}
+        </View>
+        {!!result.cautions.length && <View style={styles.cautions}><Text style={big.day}>주의할 점</Text>{result.cautions.map((c, i) => <Text key={i} style={big.body}><Text style={styles.bold}>{c.title}</Text>{c.reason ? ` · ${c.reason}` : ''}</Text>)}</View>}
+        {result.days.map(day => <View key={day.day} style={styles.day}>
+          <Text style={[big.day, styles.dayTitle]}>{day.day}</Text>
+          {day.meals.map((meal, i) => <View key={`${meal.time}-${i}`} style={styles.card}>
+            <Text style={big.menu}><Text style={styles.time}> {meal.time} </Text> {meal.menu}</Text>
             {!!meal.uses.length && <Text style={big.body}>받은 식품: {meal.uses.join(', ')}</Text>}
-            {!!meal.extra.length && <Text style={big.sub}>더 필요한 재료: {meal.extra.join(', ')}</Text>}
-            {!!meal.tip && <Text style={big.sub}>{meal.tip}</Text>}
+            {!!meal.extra.length && <Text style={big.body}>더 필요: {meal.extra.join(', ')}</Text>}
+            {!!meal.steps.length && <Text style={big.body}>만드는 법: {meal.steps.map((step, n) => `${'①②③'[n]} ${step}`).join('  ')}</Text>}
+            {!!meal.tip && <Text style={big.sub}>· {meal.tip}</Text>}
           </View>)}
         </View>)}
-        {!!result.cautions.length && <View style={styles.card}><Text style={big.day}>주의할 점</Text>{result.cautions.map((text, i) => <Text key={i} style={big.body}>· {text}</Text>)}</View>}
+        {!!result.staffNotes.length && <View testID="meal-staff-notes" style={styles.staff}><Text style={shared.subheading}>담당자 참고 (인쇄되지 않음)</Text>{result.staffNotes.map((note, i) => <Text key={i} style={shared.body}>· {note}</Text>)}</View>}
         <Text style={shared.note}>AI가 만든 제안입니다. 직원이 확인한 뒤 안내해 주세요. 의료적인 판단을 대신하지 않습니다.</Text>
       </View>}
       {/* What is sent is for staff only; the result screen is the one shown to the person. */}
@@ -92,6 +99,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 const big = StyleSheet.create({
   body: { color: colors.text, fontSize: 19, lineHeight: 29 }, sub: { color: colors.body, fontSize: 18, lineHeight: 27 },
+  cell: { flex: 1, color: colors.text, fontSize: 18, lineHeight: 24, textAlign: 'center', paddingVertical: 8, paddingHorizontal: 2, borderLeftWidth: 1, borderColor: colors.ink },
   menu: { color: colors.text, fontSize: 21, lineHeight: 30, fontWeight: '700' }, day: { color: colors.text, fontSize: 23, lineHeight: 32, fontWeight: '700' },
 });
 const styles = StyleSheet.create({
@@ -100,4 +108,12 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 12 }, label: { width: 72, color: colors.text, fontSize: 15, lineHeight: 23, fontWeight: '700' }, value: { flex: 1 },
   meal: { gap: 2, borderTopWidth: 1, borderColor: colors.divider, paddingTop: 8 }, result: { gap: 12 },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  center: { textAlign: 'center' }, count: { textAlign: 'center', backgroundColor: colors.divider, borderRadius: 6, paddingVertical: 6, paddingHorizontal: 8 },
+  table: { borderWidth: 1, borderLeftWidth: 0, borderColor: colors.ink, borderRadius: 4, overflow: 'hidden' },
+  tableRow: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.ink, marginTop: -1 },
+  firstCell: { flex: 0, width: 52 }, headCell: { fontWeight: '700', backgroundColor: colors.divider },
+  cautions: { borderWidth: 2, borderColor: colors.ink, borderRadius: radius.card, paddingHorizontal: 14, paddingVertical: 10, gap: 4 },
+  bold: { fontWeight: '700' }, day: { gap: 10 }, dayTitle: { borderBottomWidth: 2, borderColor: colors.ink, paddingBottom: 4 },
+  time: { fontSize: 17, fontWeight: '700', borderWidth: 1, borderColor: colors.ink },
+  staff: { backgroundColor: colors.divider, borderRadius: radius.card, padding: 12, gap: 4 },
 });

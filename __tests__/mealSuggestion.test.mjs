@@ -6,7 +6,8 @@ const { redact, outgoing, readMealPlan, claudeRequest, handle, planFrom, MODEL }
 const profile = () => ({ age: 79, gender: '여', specialNotes: '당뇨. 연락처 010-1234-5678, 서울시 강남구 역삼로 12길 5, 101동 1203호', memo: '이가 약함 a.b@c.kr',
   consultations: [{ date: '2026-12-10', note: '혈당 관리 중. 주민번호 470312-2123456' }, { date: '2026-12-01', note: '' }],
   items: [{ productId: 'p1', name: '즉석밥', unit: '개', quantity: '3', actual: [] }, { productId: 'p2', name: '빵', unit: '개', quantity: '2', actual: [{ name: '단팥빵', quantity: '2' }] }] });
-const plan = { summary: '혈당을 고려한 식단', days: [{ day: '1일차', meals: [{ time: '아침', menu: '즉석밥과 김치', uses: ['즉석밥'], extra: [] }, { time: '간식', menu: ' ', uses: [], extra: [] }] }], cautions: ['단팥빵은 반 개씩'] };
+const plan = { summary: '혈당을 고려한 식단', leftovers: ['퍼플 3개'], days: [{ meals: [{ time: '아침', short: '즉석밥 김치', menu: '즉석밥과 김치', uses: ['즉석밥 1개'], extra: [], steps: ['데운다'] }, { time: '간식', short: '', menu: ' ', uses: [], extra: [], steps: [] }] }],
+  cautions: [{ title: '단 것 줄이기', reason: '단팥빵은 반 개씩' }], staffNotes: ['약 시간은 병원에 확인하도록 안내'] };
 
 test('phone, resident and card numbers, e-mail and addresses are removed, while dates and amounts stay', () => {
   const out = redact('전화 02-123-4567 / (02)1234-5678 / 010 1234 5678, 470312-2123456, 1234-5678-9012-3456, 110123456789, x@y.com, 부산광역시 해운대구 우동 1408, 행복로 25번길 3, 2026-12-01 방문, 쌀 2kg 3개, 하루 2회');
@@ -25,8 +26,11 @@ test('only age, gender, notes, consultations and received items are sent, withou
   assert.ok(request.messages[0].content.includes('즉석밥 3개')); assert.equal(request.messages[0].content.includes('김영희'), false);
 });
 test("Claude's answer is checked and trimmed; an empty or malformed answer is rejected", () => {
-  const read = readMealPlan(plan); assert.equal(read.days[0].meals.length, 1); assert.equal(read.days[0].meals[0].time, '아침');
-  for (const bad of [null, {}, { summary: 'x', days: [] }, { summary: 'x', days: [{ day: '1', meals: [] }] }]) assert.throws(() => readMealPlan(bad), /AI_ANSWER_INVALID/);
+  const read = readMealPlan(plan); assert.equal(read.days[0].meals.length, 1); assert.equal(read.days[0].meals[0].time, '아침'); assert.equal(read.days[0].day, '1일차');
+  assert.deepEqual(read.cautions, [{ title: '단 것 줄이기', reason: '단팥빵은 반 개씩' }]); assert.deepEqual(read.leftovers, ['퍼플 3개']); assert.deepEqual(read.staffNotes, ['약 시간은 병원에 확인하도록 안내']);
+  assert.equal(readMealPlan({ ...plan, days: Array.from({ length: 9 }, () => plan.days[0]) }).days.length, 7);
+  assert.equal(readMealPlan({ summary: 's', days: [{ meals: [{ time: '점심', menu: '덮밥' }] }] }).days[0].meals[0].short, '덮밥');
+  for (const bad of [null, {}, { summary: 'x', days: [] }, { summary: 'x', days: [{ meals: [] }] }]) assert.throws(() => readMealPlan(bad), /AI_ANSWER_INVALID/);
 });
 test('the server reads the profile with the caller login, previews without calling Claude, and keeps the key on the server', async () => {
   const calls = [];
@@ -50,7 +54,9 @@ test('the app accepts only a well-formed preview or meal plan', () => {
   const outgoing = { age: null, gender: null, specialNotes: '', memo: '', consultations: [], items: [{ name: '빵', unit: '개', quantity: '1', parts: [], perUnit: {} }] };
   assert.deepEqual(readMealSuggestion({ outgoing }, 'preview'), { outgoing });
   assert.throws(() => readMealSuggestion({ outgoing }, 'suggest'), /형식/);
-  assert.equal(readMealSuggestion({ outgoing, plan: { summary: 's', days: [{ day: '1일차', meals: [{ time: '아침', menu: 'm', uses: [], extra: [] }] }], cautions: [] } }, 'suggest').plan.summary, 's');
+  const good = { summary: 's', leftovers: [], staffNotes: [], cautions: [{ title: 't', reason: 'r' }], days: [{ day: '1일차', meals: [{ time: '아침', short: 'm', menu: 'm', uses: [], extra: [], steps: [] }] }] };
+  assert.equal(readMealSuggestion({ outgoing, plan: good }, 'suggest').plan.summary, 's');
+  assert.throws(() => readMealSuggestion({ outgoing, plan: { ...good, cautions: ['옛 형식'] } }, 'suggest'), /형식/);
   assert.throws(() => readMealSuggestion({ outgoing: { ...outgoing, items: [{ name: 1 }] } }, 'preview'), /형식/);
 });
 test('the plan is taken from the tool call, or from JSON written as text', () => {
@@ -60,7 +66,7 @@ test('the plan is taken from the tool call, or from JSON written as text', () =>
 });
 const { mealPlanHtml } = await import('../src/lib/mealPrint.ts');
 test('the printable page has large letters, the meals and nothing that was sent to the AI; text is escaped', () => {
-  const html = mealPlanHtml({ ...plan, summary: '<b>혈당</b> & 식사' }, '김영희', '12월 18일 (금)');
+  const html = mealPlanHtml({ ...readMealPlan(plan), summary: '<b>혈당</b> & 식사' }, '김영희', '12월 18일 (금)');
   assert.ok(html.includes('이렇게 먹으면 좋아요')); assert.ok(html.includes('김영희 님')); assert.ok(html.includes('즉석밥과 김치')); assert.ok(html.includes('단팥빵은 반 개씩'));
-  assert.ok(html.includes('&lt;b&gt;혈당&lt;/b&gt; &amp; 식사')); assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고/.test(html), false);
+  assert.ok(html.includes('&lt;b&gt;혈당&lt;/b&gt; &amp; 식사')); assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고|약 시간/.test(html), false); assert.ok(html.includes('1일</th>')); assert.ok(html.includes('남는 것: 퍼플 3개'));
 });

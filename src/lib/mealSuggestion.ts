@@ -8,7 +8,8 @@ export type MealOutgoing = {
   consultations: { date: string; note: string }[];
   items: { name: string; unit: string; quantity: string; parts: string[]; perUnit: Record<string, number> }[];
 };
-export type MealPlan = { summary: string; days: { day: string; meals: { time: string; menu: string; uses: string[]; extra: string[]; tip?: string }[] }[]; cautions: string[] };
+export type Meal = { time: string; short: string; menu: string; uses: string[]; extra: string[]; steps: string[]; tip?: string };
+export type MealPlan = { summary: string; leftovers: string[]; days: { day: string; meals: Meal[] }[]; cautions: { title: string; reason: string }[]; staffNotes: string[] };
 export type MealSuggestionReply = { outgoing: MealOutgoing; plan?: MealPlan };
 
 const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -22,9 +23,10 @@ export function readMealSuggestion(value: unknown, mode: 'preview' | 'suggest'):
     || !o.items.every((i: unknown) => object(i) && typeof i.name === 'string' && typeof i.quantity === 'string' && typeof i.unit === 'string' && strings(i.parts) && object(i.perUnit))) throw invalid();
   if (mode === 'preview') return { outgoing: o as MealOutgoing };
   const plan = value.plan;
-  if (!object(plan) || typeof plan.summary !== 'string' || !strings(plan.cautions) || !Array.isArray(plan.days) || !plan.days.length
+  if (!object(plan) || typeof plan.summary !== 'string' || !strings(plan.leftovers) || !strings(plan.staffNotes) || !Array.isArray(plan.days) || !plan.days.length
+    || !Array.isArray(plan.cautions) || !plan.cautions.every((c: unknown) => object(c) && typeof c.title === 'string' && typeof c.reason === 'string')
     || !plan.days.every((d: unknown) => object(d) && typeof d.day === 'string' && Array.isArray(d.meals)
-      && d.meals.every((m: unknown) => object(m) && typeof m.time === 'string' && typeof m.menu === 'string' && strings(m.uses) && strings(m.extra) && (m.tip === undefined || typeof m.tip === 'string')))) throw invalid();
+      && d.meals.every((m: unknown) => object(m) && ['time', 'short', 'menu'].every(key => typeof m[key] === 'string') && strings(m.uses) && strings(m.extra) && strings(m.steps) && (m.tip === undefined || typeof m.tip === 'string')))) throw invalid();
   return { outgoing: o as MealOutgoing, plan: plan as MealPlan };
 }
 
