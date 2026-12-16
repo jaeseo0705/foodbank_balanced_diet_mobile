@@ -564,10 +564,11 @@ test('inventory reads cloud stock, filters zero stock, searches and refreshes', 
   await act(async () => { byId('task-inventory').props.onPress(); });
   expect(client.loadInventory).toHaveBeenCalledTimes(1);
   expect(byId('inventory-list').props.data.map(item => item.id)).toEqual(['p1']);
-  await act(async () => { byId('inventory-stock-only').props.onValueChange(false); });
-  expect(byId('inventory-list').props.data).toHaveLength(2);
+  expect(byId('inventory-stock-only')).toBeUndefined();
   await act(async () => { byId('inventory-search').props.onChangeText('880002'); });
-  expect(byId('inventory-list').props.data.map(item => item.id)).toEqual(['p2']);
+  expect(byId('inventory-list').props.data).toEqual([]);
+  await act(async () => { byId('inventory-search').props.onChangeText('880001'); });
+  expect(byId('inventory-list').props.data.map(item => item.id)).toEqual(['p1']);
   await act(async () => { byId('inventory-search').props.onChangeText(''); });
   client.loadInventory.mockResolvedValueOnce([{ id: 'p1', name: '시험 물품', barcode: '880001', category: '식품', unit: '개', quantity: 4 }]);
   await act(async () => { byId('inventory-refresh').props.onPress(); });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackIcon } from '../components/TaskIcons';
 import { useFmsCloud } from '../context/FmsCloudContext';
@@ -9,7 +9,7 @@ import { colors, radius } from '../theme';
 export function InventoryScreen({ onBack }: { onBack: () => void }) {
   const client = useFmsCloud();
   const [items, setItems] = useState<InventoryItem[]>([]);
-  const [query, setQuery] = useState(''), [stockOnly, setStockOnly] = useState(true);
+  const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(true), [error, setError] = useState('');
   const [loadedAt, setLoadedAt] = useState<Date>();
   const sequence = useRef(0);
@@ -29,7 +29,8 @@ export function InventoryScreen({ onBack }: { onBack: () => void }) {
     return () => { sequence.current++; subscription.remove(); };
   }, [load]);
   const key = query.trim().toLocaleLowerCase();
-  const filtered = items.filter(item => (!stockOnly || item.quantity > 0) && (!key || [item.name, item.barcode, item.category].some(value => value.toLocaleLowerCase().includes(key))));
+  // 재고 현황은 현재 재고가 있는 물품만 보여 줍니다.
+  const filtered = items.filter(item => item.quantity > 0 && (!key || [item.name, item.barcode, item.category].some(value => value.toLocaleLowerCase().includes(key))));
   return <SafeAreaView style={styles.screen} testID="section-screen">
     <View style={styles.content} testID="inventory-screen">
       <View style={styles.header}>
@@ -38,16 +39,12 @@ export function InventoryScreen({ onBack }: { onBack: () => void }) {
         <Pressable testID="inventory-refresh" accessibilityRole="button" accessibilityLabel="재고 새로고침" disabled={busy} accessibilityState={{ disabled: busy }} onPress={() => { void load(); }} style={[styles.headerButton, styles.refresh]}><Text style={[styles.link, busy && styles.disabled]}>새로고침</Text></Pressable>
       </View>
       <TextInput testID="inventory-search" accessibilityLabel="재고 물품명 또는 바코드 검색" placeholder="물품명 또는 바코드 검색" placeholderTextColor={colors.placeholder} value={query} onChangeText={setQuery} autoCorrect={false} style={styles.search} />
-      <View style={styles.filter}>
-        <Text style={styles.body}>재고 없는 물품 제외</Text>
-        <Switch testID="inventory-stock-only" accessibilityLabel="재고 없는 물품 제외" value={stockOnly} onValueChange={setStockOnly} trackColor={{ true: colors.primary }} />
-      </View>
       {busy ? <View style={styles.status}><ActivityIndicator accessibilityLabel="재고 불러오는 중" color={colors.primary} /><Text style={styles.body}>재고를 불러오고 있습니다.</Text></View>
         : error ? <View style={styles.status} accessibilityRole="alert"><Text testID="inventory-error" style={styles.body}>{error}</Text><Pressable accessibilityRole="button" accessibilityLabel="재고 다시 시도" onPress={() => { void load(); }} style={styles.retry}><Text style={styles.link}>다시 시도</Text></Pressable></View>
           : <>
             <View style={styles.summary}><Text testID="inventory-count" style={styles.body}>{filtered.length}개 물품</Text>{loadedAt && <Text style={styles.updated}>최근 조회 {loadedAt.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })}</Text>}</View>
             <FlatList testID="inventory-list" data={filtered} keyExtractor={item => item.id} refreshing={busy} onRefresh={() => { void load(); }} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}
-              ListEmptyComponent={<Text testID="inventory-empty" style={styles.empty}>{key ? '검색 결과가 없습니다.' : stockOnly ? '현재 재고가 있는 물품이 없습니다.' : '등록된 물품이 없습니다.'}</Text>}
+              ListEmptyComponent={<Text testID="inventory-empty" style={styles.empty}>{key ? '검색 결과가 없습니다.' : '현재 재고가 있는 물품이 없습니다.'}</Text>}
               renderItem={({ item }) => <View testID={`inventory-item-${item.id}`} style={styles.card}>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
@@ -69,7 +66,6 @@ const styles = StyleSheet.create({
   link: { color: colors.primary, fontSize: 15, fontWeight: '600' },
   disabled: { opacity: 0.5 },
   search: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, fontSize: 17, color: colors.text },
-  filter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
   body: { color: colors.body, fontSize: 15, lineHeight: 23 },
   summary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 },
   updated: { color: colors.body, fontSize: 14, lineHeight: 23 },
