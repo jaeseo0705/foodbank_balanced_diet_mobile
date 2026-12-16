@@ -22,7 +22,7 @@ test('only age, gender, notes, consultations and received items are sent, withou
   assert.equal(data.age, 79); assert.equal(data.gender, '여'); assert.equal(data.consultations.length, 1);
   assert.deepEqual(data.items[0].perUnit, { '열량(kcal)': 300, '단백질(g)': 5, '나트륨(mg)': 10 }); assert.deepEqual(data.items[1].parts, ['단팥빵 2개']);
   assert.equal(outgoing({ ...profile(), age: 300, gender: 'x' }, {}).age, null);
-  const request = claudeRequest(data); assert.equal(request.model, MODEL); assert.deepEqual(request.tool_choice, { type: 'auto' }); assert.equal(request.model, 'claude-opus-5-5'); assert.deepEqual(request.output_config, { effort: 'low' }); assert.equal(request.thinking, undefined); assert.equal(request.max_tokens, 20000); assert.equal(request.tools[0].name, 'meal_plan');
+  const request = claudeRequest(data); assert.equal(request.model, MODEL); assert.deepEqual(request.tool_choice, { type: 'auto' }); assert.equal(request.model, 'claude-opus-5-5'); assert.deepEqual(request.output_config, { effort: 'medium' }); assert.equal(request.thinking, undefined); assert.equal(request.max_tokens, 32000); assert.equal(request.tools[0].name, 'meal_plan');
   assert.ok(request.messages[0].content.includes('즉석밥 3개')); assert.equal(request.messages[0].content.includes('김영희'), false);
 });
 test("Claude's answer is checked and trimmed; an empty or malformed answer is rejected", () => {
@@ -72,7 +72,7 @@ test('the printable page has large letters, the meals and nothing that was sent 
   assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고|약 시간/.test(html), false); assert.ok(html.includes('1일</th>')); assert.ok(html.includes('남는 것: 퍼플 3개'));
 });
 test('a plan that repeats the same menu is flagged for staff', () => {
-  const m = (time, menu) => ({ time, short: menu, menu, uses: [], extra: [], steps: [] });
+  const m = (time, menu) => ({ time, short: menu, menu, uses: [menu], extra: [], steps: [] });
   const days = menus => ({ summary: '', leftovers: [], cautions: [], staffNotes: [], days: menus.map((row, i) => ({ day: `${i + 1}일차`, meals: row.map((menu, j) => m(['아침', '점심', '저녁'][j], menu)) })) });
   assert.equal(repeated(days([['베이글', '제육 덮밥'], ['누룽지', '제육 볶음밥'], ['베이글', '제육 쌈']])), false);
   assert.equal(repeated(days([['베이글', '제육 덮밥'], ['누룽지', '제육덮밥']])), true);  // same lunch on consecutive days
@@ -84,6 +84,11 @@ test('a plan that repeats the same menu is flagged for staff', () => {
   assert.equal(repeated(anyMeal([[['점심', '제육 1/7']], [['저녁', '제육 1/7']], [['점심', '제육볶음 1/7'], ['아침', '베이글 1개']]])), false); // different words: '제육' vs '제육볶음'
   assert.equal(repeated(anyMeal([[['점심', '제육 1/7']], [['저녁', '제육 1/7']], [['아침', '제육 1/7']]])), true);  // main food three days running
   assert.equal(repeated(anyMeal([[['아침', '야쿠르트 1개']], [['점심', '야쿠르트 1개']], [['저녁', '야쿠르트 1개']]])), false); // a drink a day is fine
+  assert.equal(repeated(anyMeal([[['아침', ''], ['저녁', '']]])), true);  // two meals without received food in one day
+  const kim = shorts => ({ summary: '', leftovers: [], cautions: [], staffNotes: [], days: shorts.map((sh, i) => ({ day: `${i + 1}일차`, meals: [{ ...m('저녁', sh) }] })) });
+  assert.equal(repeated(kim(['김치볶음밥', '제육볶음', '김치찌개'])), false);
+  assert.equal(repeated(kim(['김치볶음밥', '김치찌개'])), true);           // kimchi dish two days running
+  assert.equal(repeated(kim(['김치볶음밥', '제육', '김치찌개', '콜리', '김치전'])), true); // more than twice
 });
 test('food that was neither received nor basic is reported, so tofu or eggs are never assumed', () => {
   const data = outgoing(profile(), {});
