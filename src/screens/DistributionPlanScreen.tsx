@@ -150,7 +150,7 @@ export function DistributionPlanScreen({ plan, plans, onClose }: { plan?: Distri
         <View style={styles.section}><Text style={styles.sectionTitle}>남은 기한 임박 물품</Text><Text style={styles.body}>{leftover.length}개</Text></View>
         {leftover.map(row => <View key={row.product.id} style={styles.leftoverRow}>
           <View style={styles.itemText}><Text style={styles.name}>{row.product.name}</Text><Text style={styles.note}>{expiryLabel(row.expiryDate, row.deadlineType)}</Text></View>
-          <Pressable testID={`plan-leftover-${row.product.id}`} accessibilityRole="button" accessibilityLabel={`${row.product.name} 우선 출고로 추가`} disabled={busy || items.length >= MAX_PLAN_ITEMS} onPress={() => add([parcelItem(row, Number(conditions.recipients) || 1)])} style={styles.remove}><Text style={styles.link}>우선 출고</Text></Pressable>
+          <Pressable testID={`plan-leftover-${row.product.id}`} accessibilityRole="button" accessibilityLabel={`${row.product.name} 우선 출고로 추가`} disabled={busy || items.length >= MAX_PLAN_ITEMS} onPress={() => add([parcelItem(row, Number(conditions.recipients) || 1, day)])} style={styles.remove}><Text style={styles.link}>우선 출고</Text></Pressable>
         </View>)}
       </View>}
       {!!error && <Text testID="plan-error" accessibilityRole="alert" style={styles.error}>{error}</Text>}

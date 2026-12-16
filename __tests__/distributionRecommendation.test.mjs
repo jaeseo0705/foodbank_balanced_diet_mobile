@@ -98,3 +98,14 @@ test('near-expiry products include the last day and exclude expired and undated 
   const foods = [food('당일', '빵류', '2026-12-18'), food('끝날', '빵류', '2026-12-21'), food('다음날', '빵류', '2026-12-22'), food('지남', '빵류', '2026-12-17'), food('없음', '빵류', '')];
   assert.deepEqual(urgentCandidates(planCandidates(build(foods), '2026-12-18'), '2026-12-18', 3).map(row => row.product.id), ['당일', '끝날']);
 });
+test('counted units: stock spread over five days, but one product never gives a person more than 1,000 kcal', () => {
+  const item = (values, weight, stock, expiryDate = '2027-06-01') => ({ product: { id: 'x', name: 'x', barcode: '', category: '가공식품', unit: '개', quantity: stock, mixed: false, unsafe: false, enabled: true, ...(values ? { nutrition: { ...label('개', values), package: { quantity: String(weight), unit: 'g' } } } : {}) }, stock, expiryDate });
+  const per = (food, recipients) => parcelQuantity(food.product, food.stock, recipients, '2026-12-18', food.expiryDate);
+  const jelly = item([100, 10, 20, 15, 0, 0], 100, 2000), pork = item([150, 400, 5, 3, 3, 15], 700, 2000);
+  assert.equal(per(jelly, 80), 5);   // 2,000 ÷ 5 days ÷ 80 people
+  assert.equal(per(jelly, 10), 10);  // 40 a day would be 4,000 kcal; capped at 1,000 kcal
+  assert.equal(per(pork, 80), 1);    // 700 g ≈ 1,050 kcal: one pack is already enough
+  assert.equal(per(item(null, 0, 2000), 10), 1);  // size unknown: one each
+  assert.equal(per(item([100, 0, 0, 0, 0, 0], 100, 100), 30), 1); // too little for everyone: still one
+  assert.equal(per(item([50, 0, 0, 0, 0, 0], 100, 120, '2026-12-19'), 10), 6); // two days left: 120 ÷ 2 ÷ 10
+});

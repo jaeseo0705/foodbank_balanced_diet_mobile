@@ -29,12 +29,26 @@ export function lastIncluded(plans: DistributionPlan[], day: string, currentId: 
 const unitName = (unit: string) => unit.normalize('NFKC').trim().toLocaleLowerCase().replace(/\s+/g, '');
 const large = ['kg', '킬로그램', 'l', '리터'], small = ['g', '그램', 'ml', '밀리리터'];
 
-// One FMS unit per person. Bulk units are divided into amounts that can be weighed.
-export function parcelQuantity(product: DistributionProduct, available: number, recipients: number): number {
+// Stock is assumed to go out over five distribution days a week, or over the days left before its date.
+export const DISTRIBUTION_DAYS = 5;
+// One product never gives a person more than this much energy: half of a 2,000 kcal day.
+export const MAX_KCAL_PER_PERSON = 1000;
+function daysToGo(day?: string, expiryDate?: string): number {
+  if (!day || !expiryDate) return DISTRIBUTION_DAYS;
+  const left = Math.round((Date.parse(`${expiryDate}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86400000) + 1;
+  return Number.isFinite(left) ? Math.max(1, Math.min(DISTRIBUTION_DAYS, left)) : DISTRIBUTION_DAYS;
+}
+// Counted units: today's share (stock ÷ days) divided by today's people, but never more than
+// MAX_KCAL_PER_PERSON of one product. Without registered energy the size is unknown, so one each.
+// Bulk units are divided into amounts that can be weighed.
+export function parcelQuantity(product: DistributionProduct, available: number, recipients: number, day?: string, expiryDate?: string): number {
   const unit = unitName(product.unit), share = available / recipients;
   if (large.includes(unit)) return share >= 1 || share <= 0 ? 1 : Math.max(0.1, Math.floor(share * 10 + 1e-9) / 10);
   if (small.includes(unit)) return share <= 0 ? 100 : Math.max(10, Math.floor(Math.min(1000, share) / 10 + 1e-9) * 10);
-  return 1;
+  const kcal = productNutrients(product).values.A001;
+  if (!(kcal > 0)) return 1;
+  const today = Math.floor(available / daysToGo(day, expiryDate) / recipients + 1e-9);
+  return Math.max(1, Math.min(today, Math.floor(MAX_KCAL_PER_PERSON / kcal + 1e-9)));
 }
 const nearEnd = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
 const isUrgent = (row: PlanCandidate, end: string) => !row.reason && row.quantity > 0 && !!row.expiryDate && row.expiryDate <= end;
@@ -42,8 +56,8 @@ export function urgentCandidates(candidates: PlanCandidate[], day: string, nearD
   const end = nearEnd(day, nearDays);
   return candidates.filter(row => isUrgent(row, end));
 }
-export function parcelItem(row: PlanCandidate, recipients: number): PlanItem {
-  return { productId: row.product.id, name: row.product.name, unit: row.product.unit, quantity: String(parcelQuantity(row.product, row.quantity, recipients)), expiryDate: row.expiryDate, deadlineType: row.deadlineType };
+export function parcelItem(row: PlanCandidate, recipients: number, day?: string): PlanItem {
+  return { productId: row.product.id, name: row.product.name, unit: row.product.unit, quantity: String(parcelQuantity(row.product, row.quantity, recipients, day, row.expiryDate)), expiryDate: row.expiryDate, deadlineType: row.deadlineType };
 }
 export function readParcelOptions(input: { recipients: string; maxItems: string; nearDays: string; energy: string; protein: string; priority: string[] }, day: string): ParcelOptions {
   const whole = (text: string, low: number, high: number, message: string) => {
@@ -84,7 +98,7 @@ export function recommendParcel(stock: DistributionStock, options: ParcelOptions
   const rows = candidates.map(row => ({ row, category: categoryOf(row.product) }));
   const scores = nutritionScores(rows), end = nearEnd(options.day, options.nearDays);
   const chosen: typeof rows = [], count = (category: string) => chosen.filter(item => item.category === category).length;
-  const quantity = (row: PlanCandidate) => parcelQuantity(row.product, row.quantity, options.recipients);
+  const quantity = (row: PlanCandidate) => parcelQuantity(row.product, row.quantity, options.recipients, options.day, row.expiryDate);
   const coverage = (row: PlanCandidate) => Math.min(1, Math.floor(row.quantity / quantity(row) + 1e-9) / options.recipients);
   const total = (code: string) => chosen.reduce((sum, { row }) => sum + (productNutrients(row.product).values[code] ?? 0) * quantity(row), 0);
   // How much closer the parcel gets to an optional goal. Reached goals earn nothing more.
@@ -125,5 +139,5 @@ export function recommendParcel(stock: DistributionStock, options: ParcelOptions
   const available = rows.filter(item => item.row.quantity > 0);
   fill(available.filter(item => isUrgent(item.row, end)), true);
   fill(available, false);
-  return chosen.map(({ row }) => parcelItem(row, options.recipients));
+  return chosen.map(({ row }) => parcelItem(row, options.recipients, options.day));
 }
