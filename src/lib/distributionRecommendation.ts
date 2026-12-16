@@ -56,8 +56,8 @@ export function urgentCandidates(candidates: PlanCandidate[], day: string, nearD
   const end = nearEnd(day, nearDays);
   return candidates.filter(row => isUrgent(row, end));
 }
-export function parcelItem(row: PlanCandidate, recipients: number, day?: string): PlanItem {
-  return { productId: row.product.id, name: row.product.name, unit: row.product.unit, quantity: String(parcelQuantity(row.product, row.quantity, recipients, day, row.expiryDate)), expiryDate: row.expiryDate, deadlineType: row.deadlineType };
+export function parcelItem(row: PlanCandidate, recipients: number, day?: string, available = row.quantity): PlanItem {
+  return { productId: row.product.id, name: row.product.name, unit: row.product.unit, quantity: String(parcelQuantity(row.product, available, recipients, day, row.expiryDate)), expiryDate: row.expiryDate, deadlineType: row.deadlineType };
 }
 export function readParcelOptions(input: { recipients: string; maxItems: string; nearDays: string; energy: string; protein: string; priority: string[] }, day: string): ParcelOptions {
   const whole = (text: string, low: number, high: number, message: string) => {
@@ -92,13 +92,48 @@ function nutritionScores(rows: { row: PlanCandidate; category: string }[]): Map<
   return result;
 }
 
+// Products that are practically one product ("야채채움 퍼플" and "야채채움 녹황") share their stock when the
+// amount per person is worked out, and only one of them goes into a parcel. All four must hold:
+//  1. after leaving out words used in two or more categories (usually a company name), the names share a word of 2+ letters;
+//  2. the same category and unit;
+//  3. energy, carbohydrate, sugars, protein, fat and sodium are all registered and each within 20 % (or a tiny absolute gap);
+//  4. their nearest dates are at most 7 days apart.
+const SIBLING_DAYS = 7, SIBLING_RATIO = 0.2;
+const siblingTolerance: Record<string, number> = { A001: 10, A003: 1, A004: 1, A009: 1, A005: 1, A002: 20 };
+const words = (name: string) => name.normalize('NFKC').toLocaleLowerCase().split(/[^0-9a-z가-힣]+/).filter(Boolean);
+export function siblingGroups(products: DistributionProduct[], rows: PlanCandidate[]): Map<string, string[]> {
+  const categories = new Map<string, Set<string>>();
+  for (const product of products) for (const word of new Set(words(product.name))) categories.set(word, (categories.get(word) ?? new Set()).add(categoryOf(product)));
+  const own = (product: DistributionProduct) => new Set(words(product.name).filter(word => word.length >= 2 && (categories.get(word)?.size ?? 0) < 2));
+  const days = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000;
+  const alike = (a: PlanCandidate, b: PlanCandidate) => {
+    if (categoryOf(a.product) !== categoryOf(b.product) || unitName(a.product.unit) !== unitName(b.product.unit)) return false;
+    if (!a.expiryDate || !b.expiryDate || !(days(a.expiryDate, b.expiryDate) <= SIBLING_DAYS)) return false;
+    const mine = own(a.product); if (![...own(b.product)].some(word => mine.has(word))) return false;
+    const x = productNutrients(a.product).values, y = productNutrients(b.product).values;
+    return Object.entries(siblingTolerance).every(([code, tolerance]) => x[code] !== undefined && y[code] !== undefined
+      && Math.abs(x[code] - y[code]) <= Math.max(tolerance, Math.max(x[code], y[code]) * SIBLING_RATIO) + 1e-9);
+  };
+  const group = new Map<string, string[]>(rows.map(row => [row.product.id, [row.product.id]]));
+  for (let i = 0; i < rows.length; i++) for (let j = i + 1; j < rows.length; j++) {
+    const a = rows[i].product.id, b = rows[j].product.id;
+    if (group.get(a) === group.get(b) || !alike(rows[i], rows[j])) continue;
+    const merged = [...group.get(a)!, ...group.get(b)!];
+    for (const id of merged) group.set(id, merged);
+  }
+  return group;
+}
+
 export function recommendParcel(stock: DistributionStock, options: ParcelOptions, history: LastIncluded = new Map()): PlanItem[] {
   const candidates = planCandidates(stock, options.day).filter(row => !row.reason), priority = new Set(options.priority);
   const owners = new Set(stock.lots.filter(lot => priority.has(lot.id)).map(lot => lot.productId));
   const rows = candidates.map(row => ({ row, category: categoryOf(row.product) }));
   const scores = nutritionScores(rows), end = nearEnd(options.day, options.nearDays);
   const chosen: typeof rows = [], count = (category: string) => chosen.filter(item => item.category === category).length;
-  const quantity = (row: PlanCandidate) => parcelQuantity(row.product, row.quantity, options.recipients, options.day, row.expiryDate);
+  const siblings = siblingGroups(stock.products, candidates.filter(row => row.quantity > 0));
+  const pooled = (row: PlanCandidate) => (siblings.get(row.product.id) ?? [row.product.id]).reduce((sum, id) => sum + (candidates.find(other => other.product.id === id)?.quantity ?? 0), 0);
+  const quantity = (row: PlanCandidate) => parcelQuantity(row.product, pooled(row), options.recipients, options.day, row.expiryDate);
+  const siblingChosen = (item: { row: PlanCandidate }) => (siblings.get(item.row.product.id) ?? []).some(id => id !== item.row.product.id && chosen.some(other => other.row.product.id === id));
   const coverage = (row: PlanCandidate) => Math.min(1, Math.floor(row.quantity / quantity(row) + 1e-9) / options.recipients);
   const total = (code: string) => chosen.reduce((sum, { row }) => sum + (productNutrients(row.product).values[code] ?? 0) * quantity(row), 0);
   // How much closer the parcel gets to an optional goal. Reached goals earn nothing more.
@@ -119,14 +154,16 @@ export function recommendParcel(stock: DistributionStock, options: ParcelOptions
   // First the best product of each category, then the category whose turn it is.
   const fill = (pool: Row[], urgent: boolean) => {
     const first = (a: Row, b: Row) => urgent ? expiry(a, b) : goalGain(b.row) - goalGain(a.row);
-    const withinCategory = (a: Row, b: Row) => first(a, b) || productTurn(a.row).localeCompare(productTurn(b.row)) || coverage(b.row) - coverage(a.row)
+    // Between two near-identical products the one with the nearer date goes first.
+    const sameGroup = (a: Row, b: Row) => { const group = siblings.get(a.row.product.id); return !!group && group.length > 1 && group === siblings.get(b.row.product.id); };
+    const withinCategory = (a: Row, b: Row) => (sameGroup(a, b) ? expiry(a, b) : 0) || first(a, b) || productTurn(a.row).localeCompare(productTurn(b.row)) || coverage(b.row) - coverage(a.row)
       || scores.get(b.row.product.id)! - scores.get(a.row.product.id)! || expiry(a, b) || name(a, b);
     const betweenCategories = (a: Row, b: Row) => count(a.category) - count(b.category) || first(a, b)
       || categoryTurn(a.category).localeCompare(categoryTurn(b.category)) || expiry(a, b) || name(a, b);
     while (chosen.length < options.maxItems) {
       const best = new Map<string, Row>();
       for (const item of pool) {
-        if (chosen.includes(item) || (!unlimited.includes(item.category) && count(item.category) >= MAX_PER_CATEGORY)) continue;
+        if (chosen.includes(item) || siblingChosen(item) || (!unlimited.includes(item.category) && count(item.category) >= MAX_PER_CATEGORY)) continue;
         const current = best.get(item.category);
         if (!current || withinCategory(item, current) < 0) best.set(item.category, item);
       }
@@ -139,5 +176,5 @@ export function recommendParcel(stock: DistributionStock, options: ParcelOptions
   const available = rows.filter(item => item.row.quantity > 0);
   fill(available.filter(item => isUrgent(item.row, end)), true);
   fill(available, false);
-  return chosen.map(({ row }) => parcelItem(row, options.recipients, options.day));
+  return chosen.map(({ row }) => parcelItem(row, options.recipients, options.day, pooled(row)));
 }

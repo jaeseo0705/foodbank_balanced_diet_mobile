@@ -1,7 +1,7 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { recommendParcel, lastIncluded, parcelQuantity, readParcelOptions, urgentCandidates } = await import('../src/lib/distributionRecommendation.ts');
+const { recommendParcel, lastIncluded, parcelQuantity, readParcelOptions, urgentCandidates, siblingGroups } = await import('../src/lib/distributionRecommendation.ts');
 const { planCandidates } = await import('../src/lib/distributionPlan.ts');
 const units = { A001: 'kcal', A002: 'mg', A003: 'g', A004: 'g', A007: 'g', A009: 'g' };
 // [energy, sodium, carbohydrate, sugar, saturated fat, protein] for 100 g of a 100 g pack.
@@ -108,4 +108,22 @@ test('counted units: stock spread over five days, but one product never gives a 
   assert.equal(per(item(null, 0, 2000), 10), 1);  // size unknown: one each
   assert.equal(per(item([100, 0, 0, 0, 0, 0], 100, 100), 30), 1); // too little for everyone: still one
   assert.equal(per(item([50, 0, 0, 0, 0, 0], 100, 120, '2026-12-19'), 10), 6); // two days left: 120 ÷ 2 ÷ 10
+});
+test('near-identical products share their stock for the amount per person but never both enter the parcel', () => {
+  // label() has no fat line, so 0.5 g of fat is added to every product.
+  const drink = (id, name, values, stock, expiryDate, category = '음료류') => { const item = food(id, category, expiryDate, values, { name, quantity: stock });
+    item.product.nutrition.required.push({ code: 'A005', name: 'A005', state: 'exact', value: '0.5', unit: 'g' }); item.stock = stock; return item; };
+  const purple = drink('퍼플', '야채채움 퍼플', [100, 60, 22, 18, 0, 1], 300, '2027-03-01'), green = drink('녹황', '야채채움 녹황', [90, 70, 20, 16, 0, 1], 300, '2027-03-05');
+  const juice = drink('주스', '자연은 오렌지', [120, 10, 28, 24, 0, 1], 300, '2027-03-01');
+  const items = recommendParcel(build([purple, green, juice]), options({ recipients: 60, maxItems: 5 }));
+  assert.deepEqual(items.map(item => item.productId).sort(), ['주스', '퍼플']);
+  assert.equal(items.find(item => item.productId === '퍼플').quantity, '2'); // (300 + 300) ÷ 5 days ÷ 60 people
+  assert.equal(items.find(item => item.productId === '주스').quantity, '1'); // 300 ÷ 5 ÷ 60
+  // A company name used in other categories does not make products alike; neither do dates 8 days apart or different nutrition.
+  const curry = drink('카레', '오뚜기 카레', [120, 800, 15, 3, 5, 3], 300, '2027-03-01', '가공식품'), ketchup = drink('케찹', '오뚜기 케찹', [120, 800, 15, 3, 5, 3], 300, '2027-03-01', '가공식품');
+  const rice = drink('밥', '오뚜기 밥', [300, 10, 65, 0, 1, 5], 300, '2027-03-01', '곡물류');
+  assert.equal(siblingGroups([curry, ketchup, rice].map(f => f.product), planCandidates(build([curry, ketchup, rice]), '2026-12-18')).get('카레').length, 1);
+  const late = drink('녹황2', '야채채움 녹황', [90, 70, 20, 16, 0, 1], 300, '2027-03-09'), sweet = drink('녹황3', '야채채움 녹황', [150, 70, 35, 30, 0, 1], 300, '2027-03-02');
+  const groups = siblingGroups([purple, late, sweet].map(f => f.product), planCandidates(build([purple, late, sweet]), '2026-12-18'));
+  assert.equal(groups.get('퍼플').length, 1);
 });
