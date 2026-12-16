@@ -144,3 +144,9 @@ test('one product never weighs more than 2 kg (2 L) per person, however low its 
   assert.equal(parcelQuantity(veg(1.5, 'L'), 2000, 60, '2026-12-18', '2028-07-01'), 1);
   assert.equal(parcelQuantity(veg(10, 'kg'), 2000, 60, '2026-12-18', '2028-07-01'), 1);  // a 10 kg sack still goes out as one
 });
+test('public holidays count like weekends', () => {
+  // 2026-12-25 is a Friday holiday: a date on Sunday the 27th really ends on Thursday the 24th.
+  assert.deepEqual(['2026-12-25', '2026-12-27', '2027-02-09', '2027-02-10'].map(lastDistributionDay), ['2026-12-24', '2026-12-24', '2027-02-05', '2027-02-10']);
+  // From Wednesday 23 Dec to Tuesday 29 Dec: Wed, Thu, Mon, Tue — Christmas and the weekend are skipped.
+  assert.equal(parcelQuantity(food('x', '빵류', '2026-12-29', [50, 0, 0, 0, 0, 0]).product, 120, 10, '2026-12-23', '2026-12-29'), 3);
+});

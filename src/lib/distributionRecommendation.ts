@@ -1,5 +1,6 @@
 import type { DistributionProduct, DistributionStock } from './distribution.types';
 import { productNutrients } from './distributionNutrition';
+import { isDayOff } from './holidays';
 import { planCandidates, type DistributionPlan, type PlanCandidate, type PlanItem } from './distributionPlan';
 
 // Recommends one common parcel from the food that is in stock on that day.
@@ -42,20 +43,22 @@ function unitGrams(product: DistributionProduct): number | undefined {
   const factor = ({ g: 1, kg: 1000, ml: 1, l: 1000 } as Record<string, number>)[unit];
   return productNutrients(product).gap || !factor || !(amount > 0) ? undefined : amount * factor;
 }
-// Nothing is handed out on Saturday or Sunday, so a date that ends on a weekend really ends on the Friday before.
+const shift = (date: string, days: number) => new Date(Date.parse(`${date}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
+// Nothing is handed out on Saturday, Sunday or a public holiday, so a date that ends on one of those
+// really ends on the last working day before it (a Sunday after a Friday holiday ends on Thursday).
 export function lastDistributionDay(date: string): string {
-  const time = Date.parse(`${date}T00:00:00Z`);
-  if (!date || !Number.isFinite(time)) return date;
-  const weekday = new Date(time).getUTCDay(), back = weekday === 6 ? 1 : weekday === 0 ? 2 : 0;
-  return new Date(time - back * 86400000).toISOString().slice(0, 10);
+  if (!date || !Number.isFinite(Date.parse(`${date}T00:00:00Z`))) return date;
+  let day = date;
+  for (let i = 0; i < 14 && isDayOff(day); i++) day = shift(day, -1);
+  return day;
 }
-// Distribution days (Monday to Friday) from the plan day up to the last day it can still go out.
+// Working days (no weekend, no public holiday) from the plan day up to the last day it can still go out.
 function daysToGo(day?: string, expiryDate?: string): number {
   if (!day || !expiryDate) return DISTRIBUTION_DAYS;
   const start = Date.parse(`${day}T00:00:00Z`), end = Date.parse(`${lastDistributionDay(expiryDate)}T00:00:00Z`);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return DISTRIBUTION_DAYS;
   let left = 0;
-  for (let time = start; time <= end && left < DISTRIBUTION_DAYS; time += 86400000) if (![0, 6].includes(new Date(time).getUTCDay())) left++;
+  for (let time = start; time <= end && left < DISTRIBUTION_DAYS; time += 86400000) if (!isDayOff(new Date(time).toISOString().slice(0, 10))) left++;
   return Math.max(1, left);
 }
 // Counted units: today's share (stock ÷ days) divided by today's people, but never more than
