@@ -28,6 +28,27 @@ function distance(a: string[], b: string[]) {
   a.forEach((x, i) => { const next = [i + 1]; b.forEach((y, j) => next.push(Math.min(previous[j + 1] + 1, next[j] + 1, previous[j] + (x === y ? 0 : 1)))); previous = next; });
   return previous[b.length];
 }
+/** "총 내용량" decides both the total content and the basis, so one misread letter ("총 내용랑", "충 내용량") must not lose it.
+ * "단위 내용량" is a different term: its first syllable is nowhere near 총. */
+function repairTotal(text: string): string {
+  return text.normalize('NFKC').replace(/([가-힣])\s*([가-힣])\s*([가-힣])\s*([가-힣])(?=\s*(?:당(?![가-힣])|[\d(:]|$))/g, (all: string, a: string, b: string, c: string, d: string) =>
+    all.replace(/\s/g, '') !== '총내용량' && distance(jamo(a), jamo('총')) <= 1 && distance(jamo(b + c + d), jamo('내용량')) <= 2 ? '총 내용량' : all);
+}
+/** Two table columns printed close together can be read as one box: "226% 지방". Cut it before the second name. */
+function splitColumns(line: OcrLine): OcrLine[] {
+  const cut = findSecondName(line.text);
+  if (cut < 0) return [line];
+  const share = cut / line.text.length, b = line.bounds;
+  return [{ ...line, text: line.text.slice(0, cut).trim(), bounds: { ...b, width: b.width * share } },
+    ...splitColumns({ ...line, text: line.text.slice(cut).trim(), bounds: { ...b, x: b.x + b.width * share, width: b.width * (1 - share) } })];
+}
+function findSecondName(text: string): number {
+  for (const m of text.matchAll(/(?:\d\s*(?:mg|g|%|9)?|kcal)\s+([가-힣]{2,6}(?:\s[가-힣]{2})?)(?=\s*(?:\d|$))/gi)) {
+    const at = m.index! + m[0].length - m[1].length, entry = aliases.get(normalize(m[1]));
+    if (entry && core.includes(entry.code)) return at;
+  }
+  return -1;
+}
 /** Stray marks around a name, such as table lines read as ")" or a lone syllable: "영 포화지방", "트랜스지방 )". */
 function cleanName(name: string): string {
   if (aliases.has(normalize(name))) return name;
@@ -93,6 +114,16 @@ function restoreName(rows: TableRow[], index: number): TableRow['name'] {
   if (fits.length !== 1 || !(fits[0].alike >= 0.6 || (fits[0].agrees && percent > 0))) return row.name;
   return { code: fits[0].entry.code, unit: canon(fits[0].entry.unit), line: { ...row.name.line, text: fits[0].entry.name_ko } };
 }
+/** Two or three tables side by side: every column of names starts at its own left edge and has several rows. */
+function tableColumns(names: OcrLine[], height: number): OcrLine[][] | undefined {
+  const sorted = [...names].sort((a, b) => a.bounds.x - b.bounds.x), columns: OcrLine[][] = [];
+  for (const l of sorted) {
+    const last = columns[columns.length - 1];
+    if (last && l.bounds.x - last[last.length - 1].bounds.x <= Math.max(0.05, height * 2.5)) last.push(l); else columns.push([l]);
+  }
+  const aligned = (c: OcrLine[]) => c.length >= 2 && c[c.length - 1].bounds.x - c[0].bounds.x <= height * 2.5;
+  return columns.length >= 2 && columns.length <= 3 && columns.every(aligned) && columns.some(c => c.length >= 3) ? columns : undefined;
+}
 /** Names printed side by side have their amounts close by; a small shared drift is enough there. */
 function nearbySlope(names: OcrLine[], amounts: OcrLine[]): number {
   const height = medianOf(names.map(l => l.bounds.height)), slopes: number[] = [];
@@ -131,27 +162,32 @@ function rowsFromLines(input: OcrLine[], review: NutritionLabelResult['review'],
     const plain = names.filter(l => !/\d/.test(l.text)), height = medianOf(names.map(l => l.bounds.height));
     const sideBySide = plain.filter(p => plain.some(q => q !== p && Math.abs(middle(q).y - middle(p).y) < height * 0.8 + Math.abs(middle(q).x - middle(p).x) * 0.12 && Math.abs(q.bounds.x - p.bounds.x) > height * 3));
     let slope = 0;
-    if (sideBySide.length * 2 >= plain.length) slope = nearbySlope(plain, amounts);
-    else {
+    const used = new Set<OcrLine>();
+    /** One column of names with everything printed between it and the next column. */
+    const pairColumn = (column: OcrLine[], until: number) => {
       // A name too damaged to recognise still takes its own row, so the rows around it do not move up.
-      const from = Math.min(...plain.map(l => l.bounds.x)) - height, to = Math.max(...plain.map(l => l.bounds.x)) + height;
-      const damaged = lines.filter(l => !names.includes(l) && /[가-힣]{2}/.test(l.text) && !/\d/.test(l.text) && !hasTitle(l.text) && !/총|내용량|기준|비율/.test(l.text)
+      const from = Math.min(...column.map(l => l.bounds.x)) - height, to = Math.max(...column.map(l => l.bounds.x)) + height;
+      const inside = lines.filter(l => middle(l).x >= from && middle(l).x < until);
+      const damaged = inside.filter(l => !names.includes(l) && /[가-힣]{2}/.test(l.text) && !/\d/.test(l.text) && !hasTitle(l.text) && !/총|내용량|기준|비율/.test(l.text)
         && l.bounds.x >= from && l.bounds.x <= to && middle(l).y > top && middle(l).y < bottom);
-      const table = pairTable([...plain.map(line => { const e = matchName(cleanName(line.text)).entry; return { line, code: e?.code, unit: e && canon(e.unit) }; }), ...damaged.map(line => ({ line }))], lines);
-      slope = table.slope;
-      const used = new Set<OcrLine>();
+      const table = pairTable([...column.map(line => { const e = matchName(cleanName(line.text)).entry; return { line, code: e?.code, unit: e && canon(e.unit) }; }), ...damaged.map(line => ({ line }))], inside);
       if (!table.reliable) {
         // Better empty than one row off: leave the amounts out and ask for another photo.
         review.tilted = true;
-        for (const l of lines) if (plain.includes(l) || (l.bounds.y >= top && readAmount(l))) used.add(l);
+        for (const l of inside) if (column.includes(l) || (l.bounds.y >= top && readAmount(l))) used.add(l);
       } else for (const { name, amount, percent, unsure: uncertain } of table.rows.map((row, i) => row.name.code ? row : { ...row, name: restoreName(table.rows, i) })) {
         const parts = [name.line, amount, ...(percent ? [percent] : [])];
         parts.forEach(l => used.add(l));
         if (uncertain && name.code) unsure.add(name.code);
-        paired.push({ lines: [{ ...name.line, text: parts.map(l => l.text.trim()).join(' ') }], top: name.line.bounds.y - slope * middle(name.line).x, bottom: name.line.bounds.y + name.line.bounds.height - slope * middle(name.line).x });
+        paired.push({ lines: [{ ...name.line, text: parts.map(l => l.text.trim()).join(' ') }], top: name.line.bounds.y - table.slope * middle(name.line).x, bottom: name.line.bounds.y + name.line.bounds.height - table.slope * middle(name.line).x });
       }
-      lines = lines.filter(l => !used.has(l));
-    }
+      return table.slope;
+    };
+    const columns = tableColumns(plain, height);
+    if (columns) slope = medianOf(columns.map((column, i) => pairColumn(column, columns[i + 1] ? Math.min(...columns[i + 1].map(l => l.bounds.x)) - height * 0.5 : Infinity)));
+    else if (sideBySide.length * 2 >= plain.length) slope = nearbySlope(plain, amounts);
+    else slope = pairColumn(plain, Infinity);
+    lines = lines.filter(l => !used.has(l));
     // Level what is left; an upright box around tilted text is also taller than the text itself.
     if (slope) lines = lines.map(l => { const b = l.bounds, height = Math.max(b.height * 0.5, b.height - Math.abs(slope) * b.width); return { ...l, bounds: { ...b, height, y: middle(l).y - slope * middle(l).x - height / 2 } }; });
   }
@@ -191,7 +227,16 @@ function convert(value: string, from: string, to: string): string | undefined {
   if (from in exponents && to in exponents) return String(Number((Number(value) * 10 ** (exponents[from] - exponents[to])).toPrecision(14)));
   if (from === 'kJ' && to === 'kcal') return String(Math.round(Number(value) / 4.184 * 10) / 10);
 }
-export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResult {
+function statedTotals(texts: string[]): { quantity: string; unit: string; kcal: string }[] {
+  const found: { quantity: string; unit: string; kcal: string }[] = [];
+  for (const text of texts) {
+    const m = /(\d[\d,]*(?:\.\d+)?)\s*(kg|g|ml|l)\s*\(\s*(?:총\s*)?(\d[\d,]*(?:\.\d+)?)\s*kcal/i.exec(text.normalize('NFKC'));
+    if (m) found.push({ quantity: dec(m[1]), unit: canon(m[2]), kcal: dec(m[3]) });
+  }
+  return found;
+}
+export function parseNutrition(input: OcrLine[], inputText = ''): NutritionLabelResult {
+  const lines = input.map(l => ({ ...l, text: repairTotal(l.text) })).flatMap(splitColumns), text = repairTotal(inputText);
   const review: NutritionLabelResult['review'] = { unmatched: [], ambiguous: [], conflicts: [], leftoverText: [], notes: [] };
   const unsure = new Set<string>();
   const rows = lines.length ? rowsFromLines(lines, review, unsure) : text.split(/\r?\n/);
@@ -200,6 +245,7 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
   if (start > 0) for (const row of [rows.findIndex(containsNutrient), rows.findIndex(r => /총\s*내\s*용\s*량\s*\d/.test(r))]) if (row >= 0 && row < start) start = row;
   if (start < 0) { start = 0; review.notes.push('영양정보 제목을 찾지 못해 사진 전체를 대상으로 읽음'); }
   let pack: Package | undefined, totalRow: number | undefined, pending = '', unitContent: { quantity: string; unit: string } | undefined;
+  let looseTotal: { digits: string; separate: boolean } | undefined;
   const bases: Basis[] = [], items: Value[] = [], energies: { row: number; value: Value }[] = [];
   const amount = `(?<![A-Za-z0-9.:,(\\-])(?<pre>[<>≤≥])?\\s*(?<num>${num})\\s*(?<unit>kcal|kj|mg|ml|μg|µg|㎍|㎎|㎉|㎖|iu|g|l)(?![a-z])(?:\\s*(?<qual>RAE|RE|DFE|NE|α-?TE))?(?:\\s*(?<post>미만|이하|초과|이상))?`;
   for (let rowIndex = start; rowIndex < rows.length; rowIndex++) {
@@ -214,6 +260,11 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
         if (count && Number(dec(count.c)) > 0) { pack.unitCount = dec(count.c); pack.unitWord = count.cu; pack.unitQuantity = wc ? dec(wc.w) : String(Math.round(Number(pack.quantity) / Number(pack.unitCount) * 100) / 100); pack.unitQuantityUnit = wc ? canon(wc.wu) : pack.unit; }
       }
       if (g.dang) bases.push({ type: 'total_package', quantity: pack.quantity, unit: pack.unit, printedText: args[0], needsReview: false, needsUnitWeight: false });
+      return ' ';
+    });
+    if (!pack) row = row.replace(rx(`총\\s*내\\s*용\\s*량\\s*(?<num>${num})(?<nine>\\s+9)?(?=\\s|$)`), (...args: any[]) => {
+      // The unit is often lost or a "g" read as 9: "700 9", "7009". The amount is kept for confirmation.
+      const g = args[args.length - 1] as Record<string, string>; looseTotal = { digits: dec(g.num), separate: !!g.nine }; totalRow = rowIndex;
       return ' ';
     });
     row = row.replace(rx(`단위\\s*내\\s*용\\s*량\\s*(?<num>${num})\\s*(?<unit>g|ml)(?!\\s*당)`), (...args: any[]) => { const g = args[args.length - 1]; unitContent = { quantity: dec(g.num), unit: canon(g.unit) }; return ' '; });
@@ -257,12 +308,24 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
   if (!items.some(i => i.code === 'A001') && energies.length) { items.unshift(energies[0].value); const kcal = [...new Set(energies.map(({ value: v }) => convert(v.value ?? '', v.printedUnit ?? 'kcal', 'kcal')).filter((v): v is string => !!v))];
     // The same energy printed in both kcal and kJ differs only by rounding.
     if (kcal.some(v => Math.abs(Number(v) - Number(kcal[0])) > Math.max(1, Number(kcal[0]) * 0.01))) { energies[0].value.needsReview = true; energies[0].value.reviewReasons.push(`kcal 값이 여러 개(${kcal.join(', ')})`); } }
+  // Elsewhere on the package: "내용량 700 g (1,235 kcal)". The same energy as the table means the table covers all of it.
+  const stated = statedTotals(input.length ? input.map(l => l.text) : inputText.split(/\r?\n/));
+  const energy = items.find(i => i.code === 'A001'), same = stated.find(t => energy?.value !== undefined && Number(t.kcal) === Number(convert(energy.value, energy.printedUnit ?? 'kcal', 'kcal')));
+  let guessedTotal = false;
+  if (!pack && same) pack = { quantity: same.quantity, unit: same.unit };
+  else if (!pack && looseTotal) {
+    const { digits, separate } = looseTotal, shorter = !separate && /^\d{2,}9$/.test(digits) ? digits.slice(0, -1) : undefined;
+    const solids = ['A003', 'A005', 'A009'].reduce((sum, code) => sum + (Number(items.find(i => i.code === code)?.value) || 0), 0);
+    pack = { quantity: shorter && Number(shorter) >= solids ? shorter : digits, unit: 'g' }; guessedTotal = true;
+  }
   if (pack && unitContent) { pack.unitQuantity = unitContent.quantity; pack.unitQuantityUnit = unitContent.unit; }
   const unique = bases.filter((b, i) => bases.findIndex(a => JSON.stringify([a.type, a.quantity, a.unit, a.count, a.countUnit]) === JSON.stringify([b.type, b.quantity, b.unit, b.count, b.countUnit])) === i);
   let basis: Basis = { type: 'unknown', needsReview: true, needsUnitWeight: false };
   if (unique.length === 1) basis = { ...unique[0], resolution: 'explicit' };
   else if (unique.length > 1) review.notes.push('기준량이 여러 개: ' + unique.map(b => b.printedText).join(', ') + ' (여러 기준 열 분리는 아직 미구현)');
   else if (pack && energies[0] && totalRow !== undefined && Math.abs(energies[0].row - totalRow) <= 1) { basis = { type: 'total_package', quantity: pack.quantity, unit: pack.unit, needsReview: true, needsUnitWeight: false, resolution: 'inferred_total_package' }; review.notes.push('기준량 문구가 없어 머리글의 총 내용량·열량으로 총 내용량 기준을 추정함'); }
+  if (same && pack && !unique.length) basis = { type: 'total_package', quantity: pack.quantity, unit: pack.unit, needsReview: false, needsUnitWeight: false, resolution: 'stated_energy' };
+  if (guessedTotal) basis.needsReview = true;
   if (basis.type === 'total_package' && !basis.quantity && pack) { basis.quantity = pack.quantity; basis.unit = pack.unit; }
   if (basis.type === 'per_unit' && !basis.quantity) {
     const q = pack?.unitQuantity ?? unitContent?.quantity, word = pack?.unitWord, cu = basis.countUnit ?? '';

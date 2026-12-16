@@ -63,6 +63,7 @@ const expectedPhotos = {
   threeColumnJelly: { A001: '155', A002: '10', A003: '35', A004: '27', A005: '0', A006: '0', A007: '0', A008: '0', A009: '4' },
   chestnutMisreadTitle: { A001: '114', A002: '0', A003: '25', A004: '7', A005: '0.5', A006: '0', A007: '0.1', A008: '0', A009: '2' },
   dumplingPer100g: { A001: '250', A002: '520', A003: '18', A004: '3', A005: '17', A006: '0', A007: '6', A008: '25', A009: '6' },
+  porkTwoColumnsSideHeader: { A001: '1235', A002: '4520', A003: '123', A004: '53', A005: '33', A006: '0', A007: '10', A008: '245', A009: '111' },
   riceChipBesideProductPanel: { A001: '117', A002: '0', A003: '21', A004: '2', A005: '4', A006: '0', A007: '0.5', A008: '0', A009: '0' },
 };
 test.each(Object.keys(expectedPhotos))('photo layout keeps every number beside its own nutrient: %s', name => {
@@ -144,4 +145,28 @@ test('a percentage that contradicts its amount asks for a check', () => {
   const v = field(parseRows(['영양정보', '총 내용량 100 g', '나트륨 52 mg 26 %']), 'A002');
   expect(v).toMatchObject({ value: '52', needsReview: true });
   expect(v.reviewReasons.join()).toContain('26 %');
+});
+
+test.each([['총 내용랑당', '총 내용랑 700 g'], ['충 내용량당', '종 내용량 700 g'], ['총 내용랑당', '총 내용량 7009'], ['', '']])('total content and basis survive misread letters: %s / %s', (basisText, totalText) => {
+  const lines = photoLines(photos.porkTwoColumnsSideHeader).map(l => ({ ...l, text: l.text === '총 내용량당' ? basisText : l.text === '총 내용량 700 g' ? totalText : l.text })).filter(l => l.text);
+  const result = parseNutrition(lines);
+  expect(result.package).toMatchObject({ quantity: '700', unit: 'g' });
+  expect(result.basis).toMatchObject({ type: 'total_package', needsReview: false });
+});
+
+test('names read together with the neighbouring column are separated, and 단위 내용량 keeps its own meaning', () => {
+  const result = parseRows(['영양정보', '총 내용량 700 g', '나트륨 4,520mg 226% 지방 33g 61%', '탄수화물 123g 38% 트랜스지방 0g']);
+  expect(coreValues(result)).toMatchObject({ A002: '4520', A005: '33', A003: '123', A006: '0' });
+  expect(parseRows(['영양정보', '총 내용량 90 g', '단위 내용량 30 g', '단위 내용량당', '나트륨 5 mg']).basis.type).toBe('per_unit');
+});
+
+test('a total content without a readable unit is kept but has to be confirmed', () => {
+  const result = parseRows(['영양정보', '총 내용량 7009', '총 내용량당', '탄수화물 123 g']);
+  expect(result.package).toMatchObject({ quantity: '700', unit: 'g' });
+  expect(result.basis.needsReview).toBe(true);
+});
+
+test('energy stated for the whole package never turns a per-100g table into a whole-package one', () => {
+  const result = parseRows(['내용량 2,100 g (5,250 kcal)', '영양정보', '총 내용량 2,100 g', '100 g당 250 kcal', '나트륨 520 mg 26 %']);
+  expect(result.basis).toMatchObject({ type: 'per_quantity', quantity: '100' });
 });

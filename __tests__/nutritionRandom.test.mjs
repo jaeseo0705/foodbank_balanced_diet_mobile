@@ -31,3 +31,17 @@ test('labels with several nutrients per row are never filled in with a neighbour
   const result = measure(300, { layout: 'grid' }, 33);
   assert.ok(result.right > 0.8, JSON.stringify(result)); assert.ok(result.wrong < 0.005, JSON.stringify(result));
 });
+test('tables printed in two columns are read column by column', () => {
+  const result = measure(300, { layout: 'columns' }, 34);
+  assert.ok(result.right > 0.88, JSON.stringify(result)); assert.ok(result.wrong < 0.005, JSON.stringify(result));
+});
+test('a misread letter in 총 내용량 loses neither the total content nor the basis, and never invents one', () => {
+  const count = 300; let content = 0, basis = 0, wrong = 0;
+  for (let i = 0; i < count; i++) {
+    const { lines, pack, per100 } = label(rng(35 * 100003 + i * 7919 + 1), { layout: i % 2 ? 'columns' : undefined, phrase: 1, miss: 0, bad: 0 });
+    const found = parseNutrition(lines), type = per100 ? 'per_quantity' : 'total_package';
+    if (Number(found.package?.quantity) === pack) content++; else if (found.package && !found.basis.needsReview) wrong++;
+    if (found.basis.type === type) basis++; else if (found.basis.type !== 'unknown' && !found.basis.needsReview) wrong++;
+  }
+  assert.ok(content / count > 0.95, `content ${content}`); assert.ok(basis / count > 0.95, `basis ${basis}`); assert.equal(wrong, 0);
+});
