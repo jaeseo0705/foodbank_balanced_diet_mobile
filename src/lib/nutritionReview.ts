@@ -16,9 +16,11 @@ export function describeNutritionBasis(basis: NutritionBasis): string {
 
 const compact = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s·ㆍ:|]/g, '');
 
-// The printed order of a Korean nutrition label. Fiber belongs to carbohydrate, right after sugars.
-const labelOrder = ['A001', 'A002', 'A003', 'A004', 'D005', 'A005', 'A006', 'A007', 'A008', 'A009'];
+// One order for every screen: fiber right after sugars, saturated before trans fat.
+const labelOrder = ['A001', 'A002', 'A003', 'A004', 'D005', 'A005', 'A007', 'A006', 'A008', 'A009'];
 const labelRank = (code: string | undefined) => { const index = labelOrder.indexOf(code ?? ''); return index < 0 ? labelOrder.length : index; };
+
+export const inLabelOrder = <T extends { code?: string }>(items: readonly T[]): T[] => [...items].sort((a, b) => labelRank(a.code) - labelRank(b.code));
 
 /** Every nutrient keeps its usual place, read or not; vitamins, minerals and others follow in the order of the photo. */
 export function orderNutritionValues(result: NutritionLabelResult, lines: OcrLine[]): NutritionValue[] {

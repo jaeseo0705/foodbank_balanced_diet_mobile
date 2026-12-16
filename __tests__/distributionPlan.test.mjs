@@ -34,7 +34,7 @@ test('an item follows current expiry for a coming plan and keeps the saved expir
 test('all nine nutrients are summed per person from each saved basis', () => {
   const result = planNutrition(stock([product('a', { nutrition: label(full) }), product('b', { nutrition: label(full) })]), [item('a', '2'), item('b', '0.5')]);
   // 200 g per unit at per-100 g values is x2, for 2.5 units in total.
-  assert.deepEqual(result.rows.map(row => [row.code, row.value, row.excluded]), codes.map((code, i) => [code, (i + 1) * 5, 0]));
+  assert.deepEqual(result.rows.map(row => [row.code, row.value, row.excluded]), ['A001', 'A002', 'A003', 'A004', 'A005', 'A007', 'A006', 'A008', 'A009'].map(code => [code, (codes.indexOf(code) + 1) * 5, 0]));
   assert.deepEqual(result.excluded, []); assert.equal(result.estimated, false);
 });
 test('missing values are excluded with a reason per product and never treated as zero', () => {

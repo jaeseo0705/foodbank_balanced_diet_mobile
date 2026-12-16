@@ -3,12 +3,12 @@ import type { DistributionProduct } from './distribution.types';
 import { normalizeNutrition } from './nutritionNormalization';
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-// The nine nutrients every registration stores, in the order of a Korean nutrition label.
+// The nine nutrients every registration stores, in the order every screen uses.
 export const planNutrients = [
   { code: 'A001', name: '열량', unit: 'kcal' }, { code: 'A002', name: '나트륨', unit: 'mg' },
   { code: 'A003', name: '탄수화물', unit: 'g' }, { code: 'A004', name: '당류', unit: 'g' },
-  { code: 'A005', name: '지방', unit: 'g' }, { code: 'A006', name: '트랜스지방', unit: 'g' },
-  { code: 'A007', name: '포화지방', unit: 'g' }, { code: 'A008', name: '콜레스테롤', unit: 'mg' },
+  { code: 'A005', name: '지방', unit: 'g' }, { code: 'A007', name: '포화지방', unit: 'g' },
+  { code: 'A006', name: '트랜스지방', unit: 'g' }, { code: 'A008', name: '콜레스테롤', unit: 'mg' },
   { code: 'A009', name: '단백질', unit: 'g' },
 ] as const;
 export type NutrientGap = 'mixed' | 'missing' | 'unit' | 'package' | 'basis';

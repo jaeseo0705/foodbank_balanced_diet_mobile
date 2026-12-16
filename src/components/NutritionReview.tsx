@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, Tex
 import { colors, radius } from '../theme';
 import type { OcrLine } from '../lib/ocr.types';
 import type { NutritionLabelResult, NutritionValue } from '../lib/nutrition.types';
-import { describeNutritionBasis, insertInLabelOrder, orderNutritionValues } from '../lib/nutritionReview';
+import { describeNutritionBasis, inLabelOrder, insertInLabelOrder, orderNutritionValues } from '../lib/nutritionReview';
 import { makeManualNutrient } from '../lib/nutrientCatalog';
 import { NutrientPicker } from './NutrientPicker';
 import { QuantityInput, UnitPicker } from './QuantityInput';
@@ -45,8 +45,7 @@ function ValueRow({ item, id, value, locked, status, onConfirm, operator, onOper
         <Pressable testID={`remove-added-${item.code}`} accessibilityRole="button" accessibilityLabel={`${item.name} 추가 취소`} onPress={onRemove} style={styles.smallAction}><Text style={styles.removeText}>추가 취소</Text></Pressable>
       </View>}
       {item.printedValue && uncertain && <Text style={styles.hint}>읽은 값: {item.printedValue}</Text>}
-      {status === 'empty' && item.state === 'not_detected' ? <Text style={styles.hint}>사진에서 읽지 못했습니다. 포장지를 보고 입력하고, 표시가 없으면 비워 두세요.</Text>
-        : status ? <Text style={styles.hint}>{item.reviewReasons.join(' · ') || '포장지와 같은지 확인해 주세요.'}</Text> : null}
+      {status && item.state !== 'not_detected' && item.reviewReasons.length > 0 && <Text style={styles.hint}>{item.reviewReasons.join(' · ')}</Text>}
       {status === 'check' && onConfirm && <Pressable testID={`confirm-value-${item.code}`} accessibilityRole="button" accessibilityLabel={`${item.name} ${value} ${unit} 맞음`} onPress={onConfirm} style={styles.confirm}>
         <Text style={styles.editText}>{value} {unit} 맞음</Text>
       </Pressable>}
@@ -54,7 +53,7 @@ function ValueRow({ item, id, value, locked, status, onConfirm, operator, onOper
       {item.alternatives.map((choice, i) => (
         <Pressable key={i} accessibilityRole="button" accessibilityLabel={`${item.name} ${choice.value} ${choice.unit} 선택`}
           disabled={locked} onPress={() => onChange(choice.value)} style={[styles.choice, locked && { opacity: 0.5 }]}>
-          <Text style={styles.body}>{choice.value} {choice.unit} — {choice.label}</Text>
+          <Text style={styles.body}>{choice.value} {choice.unit}{choice.label ? ` — ${choice.label}` : ''}</Text>
         </Pressable>
       ))}
       <Modal visible={editingBound} transparent animationType="fade" onRequestClose={() => setEditingBound(false)}>
@@ -129,7 +128,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     pendingSavedRevision.current = undefined;
     if (entryMode === 'photo' && (!readBasis(basisText, result.basis) || !packageQuantity.trim())) {
       openBasisAfterNotice.current = true;
-      setNoticeText('총 내용량과 영양정보 기준을 확인해야 등록할 수 있습니다. 확인을 누르면 입력 창이 열립니다.'); setRegistrationNotice(true); return;
+      setNoticeText('총 내용량과 영양정보 기준을 입력해 주세요.'); setRegistrationNotice(true); return;
     }
     // Never stop at a value the user already sees on screen: ask once, then save what is shown.
     if (!confirmed && (unchecked.length || blanks.length || !basisConfirmed)) { setCheckOpen(true); return; }
@@ -289,11 +288,11 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           <TextInput placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
             placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
         </View>}
-        {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>사진이 많이 기울어져 옆줄 숫자가 들어갔을 수 있습니다. 표의 가로줄이 수평이 되도록 다시 촬영하거나 모든 함량을 사진과 대조해 주세요.</Text>}
+        {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>사진이 기울었습니다. 함량을 포장지와 비교하거나 다시 촬영해 주세요.</Text>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
         {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
         {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
-        {(isReference ? [...result.required, ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)} status={statusOf(item)} onConfirm={() => confirmValue(item)}
+        {(isReference ? [...inLabelOrder(result.required), ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)} status={statusOf(item)} onConfirm={() => confirmValue(item)}
           operator={operatorDrafts[item.code ?? item.name]} onOperatorChange={operator => setOperatorDrafts(previous => ({ ...previous, [item.code ?? item.name]: operator }))}
           onChange={value => { setTouched(previous => ({ ...previous, [item.code ?? item.name]: true })); setValueDrafts(previous => ({ ...previous, [item.code ?? item.name]: value })); }}
           onRemove={entryMode !== 'reference' && manualValues.some(value => value.code === item.code) ? () => removeNutrient(item.code) : undefined}
@@ -314,7 +313,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           {rawTextOpen && <Text testID="raw-ocr-text" selectable style={styles.hint}>{lines.map(line => line.text).join('\n')}</Text>}
         </View>}
         {unresolved.length > 0 && <><Text style={styles.subtitle}>이름을 알 수 없는 값</Text>
-          <Text style={styles.hint}>등록되지 않는 글자입니다. 필요한 영양성분이면 위의 ‘영양성분 추가’로 넣고, 아니면 그대로 두세요.</Text></>}
+          <Text style={styles.hint}>필요한 성분이면 ‘영양성분 추가’로 넣어 주세요.</Text></>}
         {unresolved.map((item, i) => <Text key={i} style={styles.body}>{item.printedName ?? item.name} · {item.printedValue ?? '값 확인 필요'}</Text>)}
       </View>
       <View style={styles.registration}>
@@ -372,16 +371,16 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
         <View style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-check-dialog">
           <Text accessibilityRole="header" style={styles.title}>등록 전 확인</Text>
           {(unchecked.length > 0 || !basisConfirmed) && <View style={styles.checkGroup}>
-            <Text style={styles.body}>포장지와 같은지 확인해 주세요.</Text>
+            <Text style={styles.body}>포장지와 비교해 주세요.</Text>
             {!basisConfirmed && <Text style={styles.checkItem}>기준: {basisText}{packageQuantity ? ` (총 내용량 ${packageQuantity} ${packageUnit})` : ''}</Text>}
             {unchecked.map(item => <Text key={keyOf(item)} style={styles.checkItem}>{item.name} {draftOf(item)} {item.unit}</Text>)}
           </View>}
           {blanks.length > 0 && <View style={styles.checkGroup}>
-            <Text style={styles.body}>비어 있는 항목은 0이 아니라 ‘미등록’으로 저장됩니다.</Text>
+            <Text style={styles.body}>포장지에 있으면 입력해 주세요.</Text>
             <Text style={styles.checkItem}>{blanks.map(item => item.name).join(', ')}</Text>
           </View>}
           <View style={styles.checkActions}>
-            <Pressable testID="nutrition-check-back" accessibilityRole="button" onPress={() => setCheckOpen(false)} style={styles.edit}><Text style={styles.editText}>돌아가서 고치기</Text></Pressable>
+            <Pressable testID="nutrition-check-back" accessibilityRole="button" onPress={() => setCheckOpen(false)} style={styles.edit}><Text style={styles.editText}>돌아가기</Text></Pressable>
             <Pressable testID="nutrition-check-register" accessibilityRole="button" onPress={() => { setCheckOpen(false); return register(true); }} style={styles.edit}><Text style={styles.editText}>이대로 등록</Text></Pressable>
           </View>
         </View></View>

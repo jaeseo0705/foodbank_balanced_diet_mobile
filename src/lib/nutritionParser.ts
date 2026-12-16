@@ -225,12 +225,12 @@ export function parseNutrition(lines: OcrLine[], text = ''): NutritionLabelResul
       // "국번없이 1399" or an address: a number without a unit beside an unknown word is not a nutrient.
       if (name && kind === 'bare' && hit.match === 'unmatched') { review.leftoverText.push(`${name} ${m[0].trim()}`); continue; }
       const op = ({ '<': 'lt', '≤': 'lte', '>': 'gt', '≥': 'gte', 미만: 'lt', 이하: 'lte', 초과: 'gt', 이상: 'gte' } as Record<string, Value['operator']>)[g.pre ?? g.post];
-      const value: Value = { ...(e ? blank(e) : { name, needsReview: true, reviewReasons: [], notices: [], alternatives: [] }), printedName: name, value: g.num ? dec(g.num) : undefined, unit: e ? canon(e.unit) : g.unit ? canon(g.unit) : undefined, printedUnit: g.unit ? canon(g.unit) : undefined, printedUnitQualifier: g.qual, printedValue: m[0].trim(), operator: op, state: kind === 'bare' ? 'ambiguous' : kind === 'nonnum' ? g.word === '미량' ? 'trace' : g.word === '없음' ? 'none_declared' : 'dash' : op ? 'bounded' : Number(dec(g.num)) === 0 ? 'explicit_zero' : 'exact', match: hit.match, candidates: hit.candidates, needsReview: hit.match !== 'exact' || kind === 'bare', reviewReasons: [] };
+      const value: Value = { ...(e ? blank(e) : { name, needsReview: true, reviewReasons: [], notices: [], alternatives: [] }), printedName: name, value: g.num ? dec(g.num) : undefined, unit: e ? canon(e.unit) : g.unit ? canon(g.unit) : undefined, printedUnit: g.unit ? canon(g.unit) : undefined, printedUnitQualifier: g.qual, printedValue: m[0].trim(), operator: op, state: kind === 'bare' && !(e && Number(dec(g.num)) === 0) ? 'ambiguous' : kind === 'nonnum' ? g.word === '미량' ? 'trace' : g.word === '없음' ? 'none_declared' : 'dash' : op ? 'bounded' : Number(dec(g.num)) === 0 ? 'explicit_zero' : 'exact', match: hit.match, candidates: hit.candidates, // A close misspelling has one possible nutrient (matchName rejects near ties), and zero is zero in any unit.
+        needsReview: !e || (kind === 'bare' && Number(dec(g.num)) !== 0), reviewReasons: [] };
       if (!name) { if (value.printedUnit === 'kcal' || value.printedUnit === 'kJ') { value.code = 'A001'; value.name = '열량'; value.unit = 'kcal'; value.match = 'nameless_energy_unit'; value.needsReview = false; energies.push({ row: rowIndex, value }); } else review.leftoverText.push(m[0]); }
-      else { if (hit.match === 'suggested') value.reviewReasons.push(`이름이 ‘${name}’(으)로 읽힘`); if (!e) value.reviewReasons.push(hit.match === 'ambiguous' ? '후보 중 성분 선택 필요' : '사전에 없는 성분: 목록에서 선택 필요'); if (kind === 'bare') {
-        value.reviewReasons.push('단위가 읽히지 않음');
+      else { if (!e) value.reviewReasons.push(hit.match === 'ambiguous' ? '후보 중 성분 선택 필요' : '사전에 없는 성분: 목록에서 선택 필요'); if (kind === 'bare') {
         const trimmed = value.value && value.unit === 'g' ? /^(\d+(?:\.\d+)?)9$/.exec(value.value)?.[1] : undefined;
-        if (trimmed) { value.alternatives = [{ value: trimmed, unit: 'g', label: 'g를 9로 잘못 읽은 경우' }, { value: value.value!, unit: 'g', label: '숫자가 맞는 경우' }]; value.reviewReasons.push('사진을 보고 선택'); }
+        if (trimmed) { value.alternatives = [{ value: trimmed, unit: 'g', label: '' }, { value: value.value!, unit: 'g', label: '' }]; }
       } items.push(value); }
       previous = value;
     }
