@@ -5,7 +5,7 @@ import { BackIcon } from '../components/TaskIcons';
 import { NutritionReview } from '../components/NutritionReview';
 import type { FmsFood } from '../lib/nutritionValidation';
 import { canEditNutrition, preparationLabel, readRegisteredNutrition, registeredBasisLabel, registeredPackageLabel, registeredDateLabel, registeredNutritionForEditing, registeredProvenance, registeredValueLabel, registrationKind } from '../lib/registeredNutrition';
-import { inLabelOrder } from '../lib/nutritionReview';
+import { inLabelOrder, isPartOfAbove } from '../lib/nutritionReview';
 import { colors, radius } from '../theme';
 
 export function RegisteredNutritionScreen({ food, onBack, onSaved, onRestart, startEditing = false }: { food: FmsFood; onBack: () => void; onSaved: (revision: number) => void; onRestart?: () => void; startEditing?: boolean }) {
@@ -47,8 +47,8 @@ export function RegisteredNutritionScreen({ food, onBack, onSaved, onRestart, st
           </View>
           <View style={styles.card}>
             <Text testID="registered-nutrition-basis" accessibilityRole="header" style={styles.subtitle}>{registeredBasisLabel(saved)}</Text>
-            {[...inLabelOrder(saved.required), ...(expanded ? saved.additional : [])].map((item, index) => <View testID={`registered-nutrient-${item.code ?? index}`} key={`${item.code ?? item.name}:${index}`} style={styles.row}>
-              <Text style={styles.nutrient}>{item.name}</Text>
+            {inLabelOrder([...saved.required, ...(expanded ? saved.additional : [])]).map((item, index, shown) => <View testID={`registered-nutrient-${item.code ?? index}`} key={`${item.code ?? item.name}:${index}`} style={styles.row}>
+              <Text testID={`registered-name-${item.code ?? index}`} style={[styles.nutrient, isPartOfAbove(shown, index) && styles.nutrientPart]}>{item.name}</Text>
               <Text testID={`registered-value-${item.code ?? index}`} style={styles.value}>{registeredValueLabel(item)}</Text>
             </View>)}
             {saved.additional.length > 0 && <Pressable testID="registered-nutrition-additional" accessibilityRole="button" accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} style={styles.action}>
@@ -95,6 +95,7 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.card, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, padding: 18, gap: 12 },
   subtitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 16, borderTopWidth: 1, borderTopColor: colors.cardBorder, paddingTop: 14, paddingBottom: 4 },
+  nutrientPart: { paddingLeft: 16, fontWeight: '400' },
   nutrient: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '600' },
   value: { flexShrink: 1, color: colors.text, fontSize: 17, textAlign: 'right' },
   action: { minHeight: 44, justifyContent: 'center' },

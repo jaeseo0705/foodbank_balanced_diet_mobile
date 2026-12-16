@@ -1,4 +1,4 @@
-import { describeNutritionBasis, insertInLabelOrder, orderNutritionValues } from '../src/lib/nutritionReview';
+import { describeNutritionBasis, insertInLabelOrder, isPartOfAbove, orderNutritionValues } from '../src/lib/nutritionReview';
 
 test.each([
   [{ type: 'total_package' }, '총 내용량당'],
@@ -38,4 +38,12 @@ test('every nutrient keeps its place on the label whether or not it was read', (
   expect(orderNutritionValues(result, lines).map(x => x.code)).toEqual(['A001', 'A002', 'A003', 'A004', 'D005', 'A005', 'A007', 'A006', 'A008', 'A009', 'C001']);
   expect(insertInLabelOrder(codes, 'D005')[4]).toBe('D005');
   expect(insertInLabelOrder(codes, 'C001').at(-1)).toBe('C001');
+});
+
+test('only nutrients shown under the one that contains them are indented', () => {
+  const indented = codes => { const items = codes.map(code => ({ code })); return codes.filter((_, i) => isPartOfAbove(items, i)); };
+  expect(indented(['A001', 'A002', 'A003', 'A004', 'D005', 'A005', 'A007', 'A006', 'E001', 'A008', 'A009'])).toEqual(['A004', 'D005', 'A007', 'A006', 'E001']);
+  // Moved away from its parent, an indent would claim that fiber is part of protein.
+  expect(indented(['A003', 'A004', 'A009', 'D005'])).toEqual(['A004']);
+  expect(indented(['D005', 'A003'])).toEqual([]);
 });

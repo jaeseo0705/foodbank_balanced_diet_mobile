@@ -6,6 +6,7 @@ import { useFmsCloud } from '../context/FmsCloudContext';
 import type { DistributionStock } from '../lib/distribution.types';
 import { expiryLabel, localToday, MAX_PLAN_ITEMS, newPlanId, nutrientAmount, planCandidates, planNutrition, priorityRows, productPriority, refreshItem, validatePlan, validDistributionDate, type DistributionPlan, type PlanItem } from '../lib/distributionPlan';
 import { lastIncluded, parcelItem, readParcelOptions, recommendParcel, urgentCandidates } from '../lib/distributionRecommendation';
+import { isPartOfAbove } from '../lib/nutritionReview';
 
 const message = (reason: unknown) => reason instanceof Error ? reason.message : '처리하지 못했습니다. 다시 시도해 주세요.';
 const signature = (date: string, items: PlanItem[]) => JSON.stringify([date, items.map(item => [item.productId, item.unit, item.quantity.trim()])]);
@@ -158,8 +159,8 @@ export function DistributionPlanScreen({ plan, plans, onClose }: { plan?: Distri
           <Text style={styles.sectionTitle}>1인당 영양량</Text>
           {nutrition.excluded.length > 0 && <Pressable testID="plan-excluded" accessibilityRole="button" onPress={() => setDialog('excluded')} style={styles.excludedLink}><Text style={styles.link}>제외된 물품 {nutrition.excluded.length}개 ›</Text></Pressable>}
         </View>
-        {nutrition.rows.map(row => <View key={row.code} testID={`plan-nutrient-${row.code}`} style={styles.nutrient}>
-          <Text style={styles.nutrientName}>{row.name}</Text>
+        {nutrition.rows.map((row, index, shown) => <View key={row.code} testID={`plan-nutrient-${row.code}`} style={styles.nutrient}>
+          <Text testID={`plan-name-${row.code}`} style={[styles.nutrientName, isPartOfAbove(shown, index) && styles.nutrientPart]}>{row.name}</Text>
           <Text style={styles.note}>{row.excluded ? `${row.excluded}개 제외` : ''}</Text>
           <Text style={styles.nutrientValue}>{nutrientAmount(row.value, row.unit)}</Text>
         </View>)}

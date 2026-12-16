@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, Tex
 import { colors, radius } from '../theme';
 import type { OcrLine } from '../lib/ocr.types';
 import type { NutritionLabelResult, NutritionValue } from '../lib/nutrition.types';
-import { describeNutritionBasis, inLabelOrder, insertInLabelOrder, orderNutritionValues } from '../lib/nutritionReview';
+import { describeNutritionBasis, inLabelOrder, insertInLabelOrder, isPartOfAbove, orderNutritionValues } from '../lib/nutritionReview';
 import { makeManualNutrient } from '../lib/nutrientCatalog';
 import { NutrientPicker } from './NutrientPicker';
 import { QuantityInput, UnitPicker } from './QuantityInput';
@@ -18,8 +18,8 @@ function readBasis(text: string, original: NutritionLabelResult['basis']) {
 }
 const boundNames = { lt: '미만', lte: '이하', gt: '초과', gte: '이상' };
 
-function ValueRow({ item, id, value, locked, status, onConfirm, operator, onOperatorChange, onChange, onRemove, onMoveUp, onMoveDown }: {
-  status?: 'empty' | 'check'; onConfirm?: () => void; item: NutritionValue; operator?: NutritionValue['operator']; onOperatorChange: (operator: NutritionValue['operator']) => void; id: string; value: string; locked: boolean; onChange: (value: string) => void; onRemove?: () => void; onMoveUp?: () => void; onMoveDown?: () => void;
+function ValueRow({ item, part, id, value, locked, status, onConfirm, operator, onOperatorChange, onChange, onRemove, onMoveUp, onMoveDown }: {
+  part?: boolean; status?: 'empty' | 'check'; onConfirm?: () => void; item: NutritionValue; operator?: NutritionValue['operator']; onOperatorChange: (operator: NutritionValue['operator']) => void; id: string; value: string; locked: boolean; onChange: (value: string) => void; onRemove?: () => void; onMoveUp?: () => void; onMoveDown?: () => void;
 }) {
   const uncertain = item.state === 'conflict' || item.alternatives.length > 0;
   const bound = operator ? boundNames[operator] : '';
@@ -28,8 +28,8 @@ function ValueRow({ item, id, value, locked, status, onConfirm, operator, onOper
   return (
     <View testID={`nutrition-row-${item.code}`} style={styles.valueRow}>
       <View style={styles.valueLine}>
-        <View style={styles.nameLine}>
-          <Text style={styles.nameText}>{item.name}</Text>
+        <View style={[styles.nameLine, part && styles.partLine]}>
+          <Text testID={`nutrition-name-${item.code}`} style={[styles.nameText, part && styles.partText]}>{item.name}</Text>
           {status && <Text testID={`nutrition-status-${item.code}`} style={styles.statusTag}>{status === 'empty' ? '입력 필요' : '확인 필요'}</Text>}
         </View>
         <QuantityInput testID={id} accessibilityLabel={`${item.name} 함량`} value={value}
@@ -292,7 +292,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
         {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
         {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
-        {(isReference ? [...inLabelOrder(result.required), ...(previewExpanded ? result.additional : [])] : values).map((item, i) => <ValueRow key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)} status={statusOf(item)} onConfirm={() => confirmValue(item)}
+        {(isReference ? inLabelOrder([...result.required, ...(previewExpanded ? result.additional : [])]) : values).map((item, i, shown) => <ValueRow part={isPartOfAbove(shown, i)} key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)} status={statusOf(item)} onConfirm={() => confirmValue(item)}
           operator={operatorDrafts[item.code ?? item.name]} onOperatorChange={operator => setOperatorDrafts(previous => ({ ...previous, [item.code ?? item.name]: operator }))}
           onChange={value => { setTouched(previous => ({ ...previous, [item.code ?? item.name]: true })); setValueDrafts(previous => ({ ...previous, [item.code ?? item.name]: value })); }}
           onRemove={entryMode !== 'reference' && manualValues.some(value => value.code === item.code) ? () => removeNutrient(item.code) : undefined}
@@ -424,6 +424,8 @@ const styles = StyleSheet.create({
   valueLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   nameLine: { flexGrow: 1, flexBasis: 90, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   nameText: { color: colors.text, fontSize: 17, fontWeight: '600' },
+  partLine: { paddingLeft: 16 },
+  partText: { fontWeight: '400' },
   statusTag: { borderWidth: 1, borderColor: colors.ink, borderRadius: 4, paddingHorizontal: 8, color: colors.text, fontSize: 14, lineHeight: 20, fontWeight: '700' },
   inputAttention: { borderColor: colors.ink, borderWidth: 1.5, backgroundColor: colors.background },
   confirm: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, paddingHorizontal: 14 },

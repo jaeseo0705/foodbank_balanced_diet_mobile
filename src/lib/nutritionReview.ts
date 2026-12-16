@@ -16,11 +16,22 @@ export function describeNutritionBasis(basis: NutritionBasis): string {
 
 const compact = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s·ㆍ:|]/g, '');
 
-// One order for every screen: fiber right after sugars, saturated before trans fat.
-const labelOrder = ['A001', 'A002', 'A003', 'A004', 'D005', 'A005', 'A007', 'A006', 'A008', 'A009'];
+// One order for every screen: fiber right after sugars; saturated, trans and unsaturated fat right after fat.
+const labelOrder = ['A001', 'A002', 'A003', 'A004', 'D005', 'A005', 'A007', 'A006', 'E001', 'A008', 'A009'];
+// Amounts already counted inside another nutrient: sugars and fiber in carbohydrate, the fats in fat.
+const partOf: Record<string, string> = { A004: 'A003', D005: 'A003', A007: 'A005', A006: 'A005', E001: 'A005' };
 const labelRank = (code: string | undefined) => { const index = labelOrder.indexOf(code ?? ''); return index < 0 ? labelOrder.length : index; };
 
 export const inLabelOrder = <T extends { code?: string }>(items: readonly T[]): T[] => [...items].sort((a, b) => labelRank(a.code) - labelRank(b.code));
+
+/** True when the row sits under the nutrient that contains it, so it is shown indented. Elsewhere an indent would mislead. */
+export function isPartOfAbove(items: readonly { code?: string }[], index: number): boolean {
+  const parent = partOf[items[index]?.code ?? ''];
+  if (!parent) return false;
+  let above = index - 1;
+  while (above >= 0 && partOf[items[above].code ?? ''] === parent) above--;
+  return above >= 0 && items[above].code === parent;
+}
 
 /** Every nutrient keeps its usual place, read or not; vitamins, minerals and others follow in the order of the photo. */
 export function orderNutritionValues(result: NutritionLabelResult, lines: OcrLine[]): NutritionValue[] {

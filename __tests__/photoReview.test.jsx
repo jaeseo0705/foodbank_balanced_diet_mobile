@@ -101,3 +101,11 @@ describe('uncertain values never block registration', () => {
     await act(async () => { tree.unmount(); });
   });
 });
+
+test('sugars and the fats are indented under carbohydrate and fat, numbers are not', async () => {
+  const tree = await render(parseNutrition(lines));
+  const padding = code => [byId(tree, `nutrition-name-${code}`).parent].flatMap(node => [node.props.style]).flat(3).filter(Boolean).reduce((all, style) => ({ ...all, ...style }), {}).paddingLeft;
+  expect(['A003', 'A005', 'A008'].map(padding)).toEqual([undefined, undefined, undefined]);
+  expect(['A004', 'A007', 'A006'].map(padding)).toEqual([16, 16, 16]);
+  await act(async () => { tree.unmount(); });
+});

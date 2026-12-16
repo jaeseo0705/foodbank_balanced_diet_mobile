@@ -111,7 +111,7 @@ export const planStyles = StyleSheet.create({
   error: { color: colors.danger, fontSize: 15, lineHeight: 23 }, status: { paddingVertical: 24, gap: 12 },
   nutritionHeading: { alignItems: 'center', paddingTop: 8 }, excludedLink: { minHeight: 44, justifyContent: 'center' },
   nutrient: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: colors.divider },
-  nutrientName: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' }, nutrientValue: { minWidth: 92, textAlign: 'right', color: colors.text, fontSize: 16 },
+  nutrientPart: { paddingLeft: 16, fontWeight: '400' }, nutrientName: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' }, nutrientValue: { minWidth: 92, textAlign: 'right', color: colors.text, fontSize: 16 },
   estimated: { paddingTop: 8 }, excludedRow: { borderTopWidth: 1, borderColor: colors.divider, paddingVertical: 10 },
   choice: { borderBottomWidth: 1, borderColor: colors.divider, paddingVertical: 12 }, choicePress: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   choiceQuantity: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8, paddingLeft: 36 },
