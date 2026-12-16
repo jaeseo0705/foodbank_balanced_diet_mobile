@@ -88,6 +88,8 @@ npx expo run:ios --device
 
 한 번 설치한 뒤에는 `npm run ios`(Android는 `npm run android`)로 실행합니다. 설치한 **영양성분 입력** 앱을 빌드해서 엽니다.
 
+새 네이티브 기능이 추가되면(예: 식단 PDF 저장에 쓰는 `expo-print`, `expo-sharing`) `npm install` 뒤에 위의 `prebuild`부터 다시 실행해 앱을 새로 빌드해야 합니다.
+
 > `npm start`(`expo start`)를 실행하고 `i`를 누르면 설치한 앱이 아니라 **Expo Go**로 열려 글자 읽기를 쓸 수 없습니다. 개발 서버만 켠 경우에는 시뮬레이터 홈 화면에서 **영양성분 입력** 앱을 직접 엽니다.
 >
 > `git pull`이 "Your local changes would be overwritten" 오류로 멈추면 아래처럼 받습니다.

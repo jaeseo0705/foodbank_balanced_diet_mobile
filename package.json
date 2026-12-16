@@ -29,7 +29,9 @@
     "react-native-svg": "15.15.4",
     "react-native-web": "0.21.2",
     "expo-image-picker": "57.0.21",
-    "expo-build-properties": "57.0.23"
+    "expo-build-properties": "57.0.23",
+    "expo-print": "57.0.2",
+    "expo-sharing": "57.0.27"
   },
   "devDependencies": {
     "@react-native/jest-preset": "0.86.3",

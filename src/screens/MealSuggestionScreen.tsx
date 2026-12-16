@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Frame, planStyles as shared, Primary, Secondary, StockStatus } from '../components/PlanParts';
 import { useFmsCloud } from '../context/FmsCloudContext';
 import { planDay, type DistributionPlan } from '../lib/distributionPlan';
 import type { MealOutgoing, MealPlan } from '../lib/mealSuggestion';
+import { mealPlanHtml } from '../lib/mealPrint';
 import type { Recipient } from '../lib/receivedItems';
 import { colors, radius } from '../theme';
 
@@ -25,6 +28,17 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => { if (!busy) onBack(); return true; });
     return () => subscription.remove();
   }, [busy, onBack]);
+  // A4 PDF with large letters, handed to the phone's share sheet (save to Files, print, send).
+  async function savePdf() {
+    if (busy || !result) return;
+    setBusy(true); setError('');
+    try {
+      const file = await Print.printToFileAsync({ html: mealPlanHtml(result, recipient.name, planDay(plan.date)) });
+      if (!(await Sharing.isAvailableAsync())) throw Error('이 기기에서는 PDF를 공유할 수 없습니다.');
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: '식단 PDF 저장' });
+    } catch (reason) { if (active.current) setError(message(reason)); }
+    finally { if (active.current) setBusy(false); }
+  }
   async function suggest() {
     if (busy) return;
     setBusy(true); setError('');
@@ -32,7 +46,9 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
     catch (reason) { if (active.current) setError(message(reason)); }
     finally { if (active.current) setBusy(false); }
   }
-  const bottom = !outgoing ? null : result ? <Secondary testID="meal-suggest-again" label="다시 추천" disabled={busy} onPress={() => { void suggest(); }} />
+  const bottom = !outgoing ? null : result ? <>{!!error && <Text testID="meal-suggest-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}
+      <Primary testID="meal-pdf" label={busy ? '처리 중…' : 'PDF로 저장'} disabled={busy} onPress={() => { void savePdf(); }} />
+      <Secondary testID="meal-suggest-again" label="다시 추천" disabled={busy} onPress={() => { void suggest(); }} /></>
     : <>{!!error && <Text testID="meal-suggest-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}
       <Primary testID="meal-suggest" label={busy ? '식단을 만드는 중… (최대 1분)' : '이 내용으로 식단 추천'} disabled={busy} onPress={() => { void suggest(); }} /></>;
   return <Frame title={result ? '이렇게 먹으면 좋아요' : '식단 추천'} onBack={() => { if (!busy) onBack(); }} testID="meal-suggestion-screen" bottom={bottom}>
@@ -40,18 +56,19 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
     <ScrollView contentContainerStyle={shared.scroll}>
       <View><Text style={styles.person}>{recipient.name}</Text><Text style={shared.body}>{planDay(plan.date)} 배분안</Text></View>
       {busy && !result && <View style={styles.waiting}><ActivityIndicator color={colors.primary} /><Text style={shared.body}>AI가 식단을 만들고 있습니다.</Text></View>}
+      {/* Shown to the person, many of them older: large letters throughout. */}
       {result && <View testID="meal-suggest-result" style={styles.result}>
-        <Text style={shared.body}>{result.summary}</Text>
+        <Text style={big.body}>{result.summary}</Text>
         {result.days.map(day => <View key={day.day} style={styles.card}>
-          <Text style={shared.subheading}>{day.day}</Text>
+          <Text style={big.day}>{day.day}</Text>
           {day.meals.map((meal, i) => <View key={`${meal.time}-${i}`} style={styles.meal}>
-            <Text style={shared.name}>{meal.time} · {meal.menu}</Text>
-            {!!meal.uses.length && <Text style={shared.body}>받은 식품: {meal.uses.join(', ')}</Text>}
-            {!!meal.extra.length && <Text style={shared.note}>더 필요한 재료: {meal.extra.join(', ')}</Text>}
-            {!!meal.tip && <Text style={shared.note}>{meal.tip}</Text>}
+            <Text style={big.menu}>{meal.time} · {meal.menu}</Text>
+            {!!meal.uses.length && <Text style={big.body}>받은 식품: {meal.uses.join(', ')}</Text>}
+            {!!meal.extra.length && <Text style={big.sub}>더 필요한 재료: {meal.extra.join(', ')}</Text>}
+            {!!meal.tip && <Text style={big.sub}>{meal.tip}</Text>}
           </View>)}
         </View>)}
-        {!!result.cautions.length && <View style={styles.card}><Text style={shared.subheading}>주의할 점</Text>{result.cautions.map((text, i) => <Text key={i} style={shared.body}>· {text}</Text>)}</View>}
+        {!!result.cautions.length && <View style={styles.card}><Text style={big.day}>주의할 점</Text>{result.cautions.map((text, i) => <Text key={i} style={big.body}>· {text}</Text>)}</View>}
         <Text style={shared.note}>AI가 만든 제안입니다. 직원이 확인한 뒤 안내해 주세요. 의료적인 판단을 대신하지 않습니다.</Text>
       </View>}
       {/* What is sent is for staff only; the result screen is the one shown to the person. */}
@@ -73,6 +90,10 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
 function Row({ label, value }: { label: string; value: string }) {
   return <View style={styles.row}><Text style={styles.label}>{label}</Text><Text style={[shared.body, styles.value]}>{value}</Text></View>;
 }
+const big = StyleSheet.create({
+  body: { color: colors.text, fontSize: 19, lineHeight: 29 }, sub: { color: colors.body, fontSize: 18, lineHeight: 27 },
+  menu: { color: colors.text, fontSize: 21, lineHeight: 30, fontWeight: '700' }, day: { color: colors.text, fontSize: 23, lineHeight: 32, fontWeight: '700' },
+});
 const styles = StyleSheet.create({
   person: { color: colors.text, fontSize: 18, lineHeight: 26, fontWeight: '700' },
   card: { borderWidth: 1, borderColor: colors.cardBorder, borderRadius: radius.card, paddingHorizontal: 16, paddingVertical: 12, gap: 10 },

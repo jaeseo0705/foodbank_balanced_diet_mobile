@@ -58,3 +58,9 @@ test('the plan is taken from the tool call, or from JSON written as text', () =>
   assert.equal(planFrom([{ type: 'text', text: '식단입니다.\n```json\n' + JSON.stringify(plan) + '\n```' }]).summary, plan.summary);
   assert.equal(planFrom([{ type: 'text', text: '죄송합니다' }]), null); assert.equal(planFrom(undefined), null);
 });
+const { mealPlanHtml } = await import('../src/lib/mealPrint.ts');
+test('the printable page has large letters, the meals and nothing that was sent to the AI; text is escaped', () => {
+  const html = mealPlanHtml({ ...plan, summary: '<b>혈당</b> & 식사' }, '김영희', '12월 18일 (금)');
+  assert.ok(html.includes('이렇게 먹으면 좋아요')); assert.ok(html.includes('김영희 님')); assert.ok(html.includes('즉석밥과 김치')); assert.ok(html.includes('단팥빵은 반 개씩'));
+  assert.ok(html.includes('&lt;b&gt;혈당&lt;/b&gt; &amp; 식사')); assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고/.test(html), false);
+});
