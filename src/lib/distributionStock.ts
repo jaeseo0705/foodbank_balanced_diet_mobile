@@ -44,7 +44,7 @@ export function buildDistributionStock(source: unknown): DistributionStock {
     return value;
   }
   function type(id: string, line: Row, record: Row): DeadlineType {
-    const value = line.deadlineType || record.deadlineType || productsById.get(id)?.deadlineType || '유통기한';
+    const value = line.deadlineType || record.deadlineType || productsById.get(id)?.deadlineType || '소비기한';
     return value === '유통기한' || value === '소비기한' ? value : '기한구분 미확인';
   }
   function lines(record: Row): Row[] {
