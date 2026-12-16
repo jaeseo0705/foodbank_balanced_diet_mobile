@@ -1,7 +1,7 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { recommendParcel, lastIncluded, parcelQuantity, readParcelOptions, urgentCandidates, siblingGroups } = await import('../src/lib/distributionRecommendation.ts');
+const { recommendParcel, lastIncluded, parcelQuantity, readParcelOptions, urgentCandidates, siblingGroups, lastDistributionDay } = await import('../src/lib/distributionRecommendation.ts');
 const { planCandidates } = await import('../src/lib/distributionPlan.ts');
 const units = { A001: 'kcal', A002: 'mg', A003: 'g', A004: 'g', A007: 'g', A009: 'g' };
 // [energy, sodium, carbohydrate, sugar, saturated fat, protein] for 100 g of a 100 g pack.
@@ -13,8 +13,9 @@ const build = foods => ({ revision: 1, warnings: [], products: foods.map(item =>
 const options = patch => ({ recipients: 30, day: '2026-12-18', maxItems: 5, nearDays: 3, priority: [], ...patch });
 const names = (foods, patch, history) => recommendParcel(build(foods), options(patch), history).map(item => item.productId);
 const plan = (id, date, ids) => ({ id, revision: 1, date, updatedAt: '', items: ids.map(productId => ({ productId })) });
-const soon = '2026-12-19', breads = ['빵1', '빵2', '빵3', '빵4'].map((id, i) => food(id, '빵류', `2026-12-${19 + (i > 1)}`));
-const tofu = food('두부', '가공식품', '2026-12-20', [80, 10, 2, 0, 0.8, 8]), cabbage = food('양배추', '채소류', ''), tuna = food('참치', '가공식품', '2027-08-30', [130, 390, 0, 0, 0.8, 20]);
+// 2026-12-18 is a Friday. Dates are weekdays so that the weekend rule below does not change them.
+const soon = '2026-12-18', breads = ['빵1', '빵2', '빵3', '빵4'].map((id, i) => food(id, '빵류', i > 1 ? '2026-12-21' : '2026-12-18'));
+const tofu = food('두부', '가공식품', '2026-12-21', [80, 10, 2, 0, 0.8, 8]), cabbage = food('양배추', '채소류', ''), tuna = food('참치', '가공식품', '2027-08-30', [130, 390, 0, 0, 0.8, 20]);
 
 test('near-expiry products come first, at most two of one category, and the rest is spread over other categories', () => {
   assert.deepEqual(names([...breads, tofu, cabbage, tuna]), ['빵1', '두부', '빵2', '양배추', '참치']);
@@ -107,7 +108,7 @@ test('counted units: stock spread over five days, but one product never gives a 
   assert.equal(per(pork, 80), 1);    // 700 g ≈ 1,050 kcal: one pack is already enough
   assert.equal(per(item(null, 0, 2000), 10), 1);  // size unknown: one each
   assert.equal(per(item([100, 0, 0, 0, 0, 0], 100, 100), 30), 1); // too little for everyone: still one
-  assert.equal(per(item([50, 0, 0, 0, 0, 0], 100, 120, '2026-12-19'), 10), 6); // two days left: 120 ÷ 2 ÷ 10
+  assert.equal(per(item([50, 0, 0, 0, 0, 0], 100, 120, '2026-12-21'), 10), 6); // Friday and Monday left: 120 ÷ 2 ÷ 10
 });
 test('near-identical products share their stock for the amount per person but never both enter the parcel', () => {
   // label() has no fat line, so 0.5 g of fat is added to every product.
@@ -126,4 +127,12 @@ test('near-identical products share their stock for the amount per person but ne
   const late = drink('녹황2', '야채채움 녹황', [90, 70, 20, 16, 0, 1], 300, '2027-03-09'), sweet = drink('녹황3', '야채채움 녹황', [150, 70, 35, 30, 0, 1], 300, '2027-03-02');
   const groups = siblingGroups([purple, late, sweet].map(f => f.product), planCandidates(build([purple, late, sweet]), '2026-12-18'));
   assert.equal(groups.get('퍼플').length, 1);
+});
+test('a date on Saturday or Sunday counts as the Friday before, since nothing is handed out at the weekend', () => {
+  assert.deepEqual(['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21'].map(lastDistributionDay), ['2026-12-18', '2026-12-18', '2026-12-18', '2026-12-21']);
+  const per = expiryDate => parcelQuantity(food('x', '빵류', expiryDate, [50, 0, 0, 0, 0, 0]).product, 120, 10, '2026-12-17', expiryDate);
+  assert.equal(per('2026-12-20'), 6);  // Sunday: only Thursday and Friday are left, 120 ÷ 2 ÷ 10
+  assert.equal(per('2026-12-22'), 3);  // Tuesday: Thu, Fri, Mon, Tue, 120 ÷ 4 ÷ 10
+  // Ending on Sunday, three days ahead of Thursday, is already urgent with a 1-day threshold because it really ends on Friday.
+  assert.deepEqual(urgentCandidates(planCandidates(build([food('일요일', '빵류', '2026-12-20'), food('월요일', '빵류', '2026-12-21')]), '2026-12-17'), '2026-12-17', 1).map(row => row.product.id), ['일요일']);
 });

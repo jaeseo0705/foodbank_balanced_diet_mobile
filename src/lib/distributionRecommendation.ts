@@ -33,10 +33,21 @@ const large = ['kg', '킬로그램', 'l', '리터'], small = ['g', '그램', 'ml
 export const DISTRIBUTION_DAYS = 5;
 // One product never gives a person more than this much energy: half of a 2,000 kcal day.
 export const MAX_KCAL_PER_PERSON = 1000;
+// Nothing is handed out on Saturday or Sunday, so a date that ends on a weekend really ends on the Friday before.
+export function lastDistributionDay(date: string): string {
+  const time = Date.parse(`${date}T00:00:00Z`);
+  if (!date || !Number.isFinite(time)) return date;
+  const weekday = new Date(time).getUTCDay(), back = weekday === 6 ? 1 : weekday === 0 ? 2 : 0;
+  return new Date(time - back * 86400000).toISOString().slice(0, 10);
+}
+// Distribution days (Monday to Friday) from the plan day up to the last day it can still go out.
 function daysToGo(day?: string, expiryDate?: string): number {
   if (!day || !expiryDate) return DISTRIBUTION_DAYS;
-  const left = Math.round((Date.parse(`${expiryDate}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86400000) + 1;
-  return Number.isFinite(left) ? Math.max(1, Math.min(DISTRIBUTION_DAYS, left)) : DISTRIBUTION_DAYS;
+  const start = Date.parse(`${day}T00:00:00Z`), end = Date.parse(`${lastDistributionDay(expiryDate)}T00:00:00Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return DISTRIBUTION_DAYS;
+  let left = 0;
+  for (let time = start; time <= end && left < DISTRIBUTION_DAYS; time += 86400000) if (![0, 6].includes(new Date(time).getUTCDay())) left++;
+  return Math.max(1, left);
 }
 // Counted units: today's share (stock ÷ days) divided by today's people, but never more than
 // MAX_KCAL_PER_PERSON of one product. Without registered energy the size is unknown, so one each.
@@ -51,7 +62,7 @@ export function parcelQuantity(product: DistributionProduct, available: number, 
   return Math.max(1, Math.min(today, Math.floor(MAX_KCAL_PER_PERSON / kcal + 1e-9)));
 }
 const nearEnd = (day: string, days: number) => new Date(Date.parse(`${day}T00:00:00Z`) + days * 86400000).toISOString().slice(0, 10);
-const isUrgent = (row: PlanCandidate, end: string) => !row.reason && row.quantity > 0 && !!row.expiryDate && row.expiryDate <= end;
+const isUrgent = (row: PlanCandidate, end: string) => !row.reason && row.quantity > 0 && !!row.expiryDate && lastDistributionDay(row.expiryDate) <= end;
 export function urgentCandidates(candidates: PlanCandidate[], day: string, nearDays: number): PlanCandidate[] {
   const end = nearEnd(day, nearDays);
   return candidates.filter(row => isUrgent(row, end));
@@ -108,7 +119,7 @@ export function siblingGroups(products: DistributionProduct[], rows: PlanCandida
   const days = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000;
   const alike = (a: PlanCandidate, b: PlanCandidate) => {
     if (categoryOf(a.product) !== categoryOf(b.product) || unitName(a.product.unit) !== unitName(b.product.unit)) return false;
-    if (!a.expiryDate || !b.expiryDate || !(days(a.expiryDate, b.expiryDate) <= SIBLING_DAYS)) return false;
+    if (!a.expiryDate || !b.expiryDate || !(days(lastDistributionDay(a.expiryDate), lastDistributionDay(b.expiryDate)) <= SIBLING_DAYS)) return false;
     const mine = own(a.product); if (![...own(b.product)].some(word => mine.has(word))) return false;
     const x = productNutrients(a.product).values, y = productNutrients(b.product).values;
     return Object.entries(siblingTolerance).every(([code, tolerance]) => x[code] !== undefined && y[code] !== undefined
@@ -149,7 +160,7 @@ export function recommendParcel(stock: DistributionStock, options: ParcelOptions
   }
   const categoryTurn = (category: string) => turn(usedCategories.get(category));
   type Row = typeof rows[number];
-  const expiry = (a: Row, b: Row) => (a.row.expiryDate || '9999').localeCompare(b.row.expiryDate || '9999');
+  const expiry = (a: Row, b: Row) => (lastDistributionDay(a.row.expiryDate) || '9999').localeCompare(lastDistributionDay(b.row.expiryDate) || '9999');
   const name = (a: Row, b: Row) => a.row.product.name.localeCompare(b.row.product.name, 'ko') || a.row.product.id.localeCompare(b.row.product.id);
   // First the best product of each category, then the category whose turn it is.
   const fill = (pool: Row[], urgent: boolean) => {
