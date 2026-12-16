@@ -41,14 +41,14 @@ export const registrationKind = (saved: RegisteredNutrition): string => saved.or
 
 export function registeredBasisLabel(saved: RegisteredNutrition): string {
   if (saved.basis.type !== 'total_package') return `${saved.preparation ? '먹는 부분 ' : ''}${describeNutritionBasis(saved.basis)}`;
-  const amount = `${saved.package.quantity} ${saved.package.unit}`.trim();
+  const amount = `${saved.package.quantity}${saved.package.unit}`;
   return (saved.valueBasis ?? 'fms_unit') === 'fms_unit'
-    ? `1${saved.fmsUnit} 전체(${amount})당` : `총 내용량 ${amount}당`;
+    ? `1${saved.fmsUnit} 전체(${amount}) 당` : `총 내용량 ${amount} 당`;
 }
 
 export function registeredPackageLabel(saved: RegisteredNutrition): string {
   if (saved.packageStatus === 'unknown') return '미확인';
-  return `${saved.package.quantity} ${saved.package.unit}${saved.packageStatus === 'estimated' ? ' (추정)' : ''}`;
+  return `${saved.package.quantity}${saved.package.unit}${saved.packageStatus === 'estimated' ? ' (추정)' : ''}`;
 }
 
 export function preparationLabel(preparation: Preparation): string {

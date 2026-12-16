@@ -43,7 +43,7 @@ test('lookup lists only saved records and can search by name or barcode without 
   expect(byId('registered-product-p3')).toBeDefined();
   await act(async () => { byId('fms-product-search').props.onChangeText('등록 식품'); });
   await click('registered-product-p1');
-  expect(byId('registered-nutrition-basis').props.children).toBe('100 g당');
+  expect(byId('registered-nutrition-basis').props.children).toBe('100g 당');
   expect(byId('registered-value-A001').props.children).toBe('200 kcal');
   expect(byId('registered-nutrition-kind-label').props.children).toBe('등록 구분');
   expect(byId('registered-nutrition-kind').props.children).toBe('일반 등록');
@@ -93,7 +93,7 @@ test('the product list opens saved values for editing, and a new registration st
 test('a public DB reference keeps its 100g values while only the total content is edited', async () => {
   await click('registered-product-p3');
   expect(byId('registered-value-A001').props.children).toBe('200 kcal');
-  expect([byId('registered-nutrition-package').props.children].flat().join('')).toBe('총 내용량 300 g');
+  expect([byId('registered-nutrition-package').props.children].flat().join('')).toBe('총 내용량 300g');
   await click('registered-nutrition-edit');
   expect(byId('reference-question')).toBeUndefined();
   await click('reference-package-change');

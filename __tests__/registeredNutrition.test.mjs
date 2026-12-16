@@ -16,7 +16,7 @@ test('saved labels retain the printed basis and values without converting on loo
     const original = record(origin), before = JSON.stringify(original);
     const saved = readRegisteredNutrition(original);
     assert.ok(saved);
-    assert.equal(registeredBasisLabel(saved), '100 g당');
+    assert.equal(registeredBasisLabel(saved), '100g 당');
     assert.equal(registeredValueLabel(saved.required[0]), '200 kcal');
     assert.equal(registrationKind(saved), '일반 등록');
     const editing = registeredNutritionForEditing(saved);
@@ -31,12 +31,12 @@ test('public DB references keep per-100g values, with the total content and stat
   const saved = readRegisteredNutrition(record('reference'));
   assert.ok(saved);
   assert.equal(registeredValueLabel(saved.required[0]), '200 kcal');
-  assert.equal(registeredBasisLabel(saved), '100 g당');
-  assert.equal(registeredPackageLabel(saved), '300 g');
-  assert.equal(registeredPackageLabel({ ...saved, packageStatus: 'estimated' }), '300 g (추정)');
+  assert.equal(registeredBasisLabel(saved), '100g 당');
+  assert.equal(registeredPackageLabel(saved), '300g');
+  assert.equal(registeredPackageLabel({ ...saved, packageStatus: 'estimated' }), '300g (추정)');
   assert.equal(registeredPackageLabel({ ...saved, packageStatus: 'unknown', package: { quantity: '', unit: 'g' } }), '미확인');
   const whole = readRegisteredNutrition({ ...saved, preparation: { state: 'whole', wastePercent: '66.3' } });
-  assert.equal(registeredBasisLabel(whole), '먹는 부분 100 g당');
+  assert.equal(registeredBasisLabel(whole), '먹는 부분 100g 당');
   assert.equal(preparationLabel(whole.preparation), '통째로 (버리는 부분 66.3%)');
   assert.equal(preparationLabel({ state: 'prepared', wastePercent: '66.3' }), '손질된 것');
   assert.equal(readRegisteredNutrition({ ...saved, packageStatus: 'guess' }), undefined);
@@ -53,7 +53,7 @@ test('converted records from earlier versions stay readable; editing starts from
   const saved = readRegisteredNutrition(converted());
   assert.ok(saved);
   assert.equal(registeredValueLabel(saved.required[0]), '600 kcal');
-  assert.equal(registeredBasisLabel(saved), '1개 전체(300 g)당');
+  assert.equal(registeredBasisLabel(saved), '1개 전체(300g) 당');
   assert.equal(registrationKind(saved), '공공 DB 참고');
   assert.deepEqual(registeredProvenance(saved), { name: '참고 식품', publisher: '식품의약품안전처', title: '가공식품 DB', version: '2026-10-29' });
   const editing = registeredNutritionForEditing(saved);
@@ -67,9 +67,9 @@ test('converted records from earlier versions stay readable; editing starts from
 
 test('whole-package, serving and piece bases remain distinguishable', () => {
   const saved = record('photo');
-  assert.equal(registeredBasisLabel({ ...saved, basis: { type: 'total_package' } }), '총 내용량 300 g당');
-  assert.equal(registeredBasisLabel({ ...saved, basis: { type: 'per_serving', quantity: '30', unit: 'g' } }), '1회 제공량(30 g)당');
-  assert.equal(registeredBasisLabel({ ...saved, basis: { type: 'per_unit', count: '1', countUnit: '봉', quantity: '40', unit: 'g' } }), '1봉(40 g)당');
+  assert.equal(registeredBasisLabel({ ...saved, basis: { type: 'total_package' } }), '총 내용량 300g 당');
+  assert.equal(registeredBasisLabel({ ...saved, basis: { type: 'per_serving', quantity: '30', unit: 'g' } }), '1회 제공량(30g) 당');
+  assert.equal(registeredBasisLabel({ ...saved, basis: { type: 'per_unit', count: '1', countUnit: '봉', quantity: '40', unit: 'g' } }), '1봉(40g) 당');
 });
 
 test('missing, trace and bounded nutrients never become zero or lose their bound', () => {
@@ -99,7 +99,7 @@ test('legacy whole-unit records without a valueBasis marker remain whole-unit on
   delete saved.valueBasis;
   assert.ok(readRegisteredNutrition(saved));
   assert.equal(registeredValueLabel(saved.required[0]), '600 kcal');
-  assert.equal(registeredBasisLabel(saved), '1개 전체(300 g)당');
+  assert.equal(registeredBasisLabel(saved), '1개 전체(300g) 당');
 });
 
 test('saved dates use the actual timestamp in Korea, with no invented fallback date', () => {

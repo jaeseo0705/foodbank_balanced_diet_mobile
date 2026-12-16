@@ -1,9 +1,16 @@
 import type { OcrLine } from './ocr.types';
 import type { NutritionBasis, NutritionLabelResult, NutritionValue } from './nutrition.types';
 
-export function describeNutritionBasis(basis: NutritionBasis): string {
-  if (basis.printedText?.trim()) return basis.printedText.replace(/\s+/g, ' ').trim();
-  const amount = basis.quantity && basis.unit ? `${basis.quantity} ${basis.unit}` : '';
+/** One spelling for amounts on every screen: number and unit together, 당 apart ("100g 당"). */
+export function formatBasisText(text: string): string {
+  const units: Record<string, string> = { kg: 'kg', g: 'g', mg: 'mg', ml: 'mL', l: 'L' };
+  return text.normalize('NFKC').replace(/(\d)\s*(kg|mg|ml|g|l)(?![a-z])/gi, (_, digit: string, unit: string) => digit + units[unit.toLowerCase()])
+    .replace(/\s+/g, ' ').trim().replace(/\s*당$/, ' 당');
+}
+export function describeNutritionBasis(basis: NutritionBasis): string { return formatBasisText(describeBasis(basis)); }
+function describeBasis(basis: NutritionBasis): string {
+  if (basis.printedText?.trim()) return basis.printedText;
+  const amount = basis.quantity && basis.unit ? `${basis.quantity}${basis.unit}` : '';
   switch (basis.type) {
     case 'total_package': return '총 내용량당';
     case 'per_quantity': return amount ? `${amount}당` : '확인 필요';

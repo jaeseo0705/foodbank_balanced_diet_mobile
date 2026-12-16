@@ -4,7 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { colors, radius } from '../theme';
 import type { OcrLine } from '../lib/ocr.types';
 import type { NutritionLabelResult, NutritionValue } from '../lib/nutrition.types';
-import { describeNutritionBasis, inLabelOrder, insertInLabelOrder, isPartOfAbove, orderNutritionValues } from '../lib/nutritionReview';
+import { describeNutritionBasis, formatBasisText, inLabelOrder, insertInLabelOrder, isPartOfAbove, orderNutritionValues } from '../lib/nutritionReview';
 import { makeManualNutrient } from '../lib/nutrientCatalog';
 import { NutrientPicker } from './NutrientPicker';
 import { QuantityInput, UnitPicker } from './QuantityInput';
@@ -18,6 +18,7 @@ import { publicFoodDetails } from '../lib/publicFood';
 function readBasis(text: string, original: NutritionLabelResult['basis']) {
   try { return resolveNutritionBasis(text, original); } catch { return undefined; }
 }
+const basisPresets = ['총 내용량 당', '100g 당', '100mL 당'];
 const boundNames = { lt: '미만', lte: '이하', gt: '초과', gte: '이상' };
 
 function ValueRow({ item, part, id, value, locked, status, onConfirm, operator, onOperatorChange, onChange, onRemove, onMoveUp, onMoveDown }: {
@@ -87,7 +88,7 @@ function Option({ id, label, tag, onPress }: { id: string; label: string; tag?: 
 }
 
 export function NutritionReview({ result, lines = [], entryMode = 'photo', food, onCancel, provenance, onSaved, initialRegistration }: { initialRegistration?: NutritionRegistration; onSaved?: (revision: number) => void; provenance?: NutritionRegistration['provenance']; food?: FmsFood; result: NutritionLabelResult; lines?: OcrLine[]; entryMode?: 'photo' | 'manual' | 'reference'; onCancel?: () => void }) {
-  const [basisText, setBasisText] = useState(entryMode === 'manual' && !initialRegistration ? '총 내용량당' : describeNutritionBasis(result.basis));
+  const [basisText, setBasisText] = useState(entryMode === 'manual' && !initialRegistration ? '총 내용량 당' : describeNutritionBasis(result.basis));
   // A public DB reference keeps its per-100g values. Only the total content and, for farm and
   // sea products, the whole/prepared state are asked; both are used later when calculating.
   const isReference = entryMode === 'reference';
@@ -129,6 +130,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [operatorDrafts, setOperatorDrafts] = useState<Record<string, NutritionValue['operator']>>(() => Object.fromEntries(originalValues.map(item => [item.code ?? item.name, item.operator])));
   const [checkOpen, setCheckOpen] = useState(false);
+  const basisInput = useRef<TextInput>(null);
   const openBasisAfterNotice = useRef(false);
   const action = initialRegistration ? '수정' : '등록';
   const showFailure = (message: string) => setNotice({ title: `${action}하지 못했습니다`, message });
@@ -203,7 +205,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     try {
       const invalid = sourceValues.find(v => v.value !== undefined && !isNutritionNumber(v.value));
       if (invalid) throw Error(`${invalid.name}의 숫자를 확인해 주세요.`);
-      if (!sourceValues.some(v => v.value !== undefined)) throw Error('저장할 영양정보를 입력해 주세요. 빈값을 0으로 채우지 않습니다.');
+      if (!sourceValues.some(v => v.value !== undefined)) throw Error('함량을 입력해 주세요.');
       normalized = prepareNutritionRegistration({ package: { quantity: packageQuantity, unit: packageUnit }, basis: resolveNutritionBasis(basisText, result.basis),
         required: sourceValues.filter(v => result.required.some(r => r.code === v.code)),
         additional: sourceValues.filter(v => !result.required.some(r => r.code === v.code)) }, entryMode, packageStatus);
@@ -237,7 +239,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
   }
   const multipleBases = result.review.notes.some(note => note.includes('여러 기준') || note.includes('기준량이 여러 개'));
   const readableBasis = !!readBasis(basisText, result.basis);
-  const basisSummary = [readableBasis ? basisText : '', packageQuantity ? `${packageQuantity} ${packageUnit}` : ''].filter(Boolean).join(' · ') || '없음';
+  const basisSummary = [readableBasis ? formatBasisText(basisText) : '', packageQuantity ? `${packageQuantity}${packageUnit}` : ''].filter(Boolean).join(' · ') || '없음';
   const basisStatus = !readableBasis || !packageQuantity.trim() ? '입력 필요' : !basisConfirmed ? '확인 필요' : undefined;
   const canApplyBasis = !!readBasis(draftBasis, result.basis) && !!draftUnit.trim() && isNutritionNumber(draftQuantity) && Number(draftQuantity) > 0;
   const draftReadable = !!readBasis(draftBasis, result.basis);
@@ -280,7 +282,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
             <View style={styles.metaText}>
               <Text style={styles.hint}>{fixedPackage ? '총 내용량' : `1${food?.unit || '개'}당 총 내용량`}</Text>
               <View style={styles.metaValueLine}>
-                <Text testID="reference-package-value" style={styles.metaValue}>{packageStatus === 'unknown' ? '미확인' : `${packageQuantity} ${packageUnit}`}</Text>
+                <Text testID="reference-package-value" style={styles.metaValue}>{packageStatus === 'unknown' ? '미확인' : `${packageQuantity}${packageUnit}`}</Text>
                 {packageStatus === 'estimated' && <Text style={styles.tag}>추정</Text>}
               </View>
             </View>
@@ -305,9 +307,15 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
             <UnitPicker id="manual-package-unit" value={packageUnit} onChange={setPackageUnit} />
           </View>
           <Text style={styles.body}>영양정보 기준</Text>
-          <View style={styles.basisOptions}>{[['총 내용량당', 'total'], ['100 g당', '100g'], ['100 mL당', '100ml']].map(([label, id]) => <Pressable key={id} testID={`basis-${id}`} accessibilityRole="button" onPress={() => setBasisText(label)} style={styles.choice}><Text style={styles.editText}>{label}</Text></Pressable>)}</View>
-          <TextInput placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
-            placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
+          <View style={styles.basisOptions}>{[['총 내용량 당', 'total'], ['100g 당', '100g'], ['100mL 당', '100ml'], ['직접 입력', 'custom']].map(([label, id]) => {
+            const custom = id === 'custom', selected = custom ? !basisPresets.includes(formatBasisText(basisText)) : formatBasisText(basisText) === label;
+            return <Pressable key={id} testID={`basis-${id}`} accessibilityRole="button" accessibilityState={{ selected }}
+              onPress={() => { if (!custom) setBasisText(label); else { if (!selected) setBasisText(''); basisInput.current?.focus(); } }} style={[styles.choice, selected && styles.editButtonOn]}>
+              <Text style={[styles.editText, selected && styles.editButtonTextOn]}>{label}</Text>
+            </Pressable>;
+          })}</View>
+          <TextInput ref={basisInput} placeholderTextColor={colors.placeholder} testID="manual-basis-text" accessibilityLabel="영양정보 기준" value={basisText} onChangeText={setBasisText}
+            placeholder="예: 60g 당, 1봉(40g) 당" style={styles.basisInput} />
         </View>}
         {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>이름과 함량의 줄이 맞지 않아 비워 두었습니다. 표를 평평하게 펴고 다시 촬영해 주세요.</Text>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
@@ -358,7 +366,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
               <Option id="preparation-option-prepared" label="손질된 것" onPress={() => choosePreparation('prepared')} />
             </> : <>
               <Option id="package-option-entered" label="직접 입력" onPress={() => choosePackage('entered')} />
-              {referenceDetails.weight && <Option id="package-option-estimated" label={`자료의 중량 ${referenceDetails.weight.quantity} ${referenceDetails.weight.unit}`} tag="추정" onPress={() => choosePackage('estimated')} />}
+              {referenceDetails.weight && <Option id="package-option-estimated" label={`자료의 중량 ${referenceDetails.weight.quantity}${referenceDetails.weight.unit}`} tag="추정" onPress={() => choosePackage('estimated')} />}
               <Option id="package-option-unknown" label="모름" onPress={() => choosePackage('unknown')} />
             </>}
           </View>
@@ -375,8 +383,8 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           </View>
           <Text style={styles.body}>영양정보 기준</Text>
           <TextInput placeholderTextColor={colors.placeholder} testID="nutrition-basis-text" accessibilityLabel="영양정보 기준" value={draftBasis} onChangeText={setDraftBasis}
-            placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
-          {!!draftBasis.trim() && !draftReadable && <Text testID="nutrition-basis-hint" style={styles.hint}>‘총 내용량당’이나 ‘100 g당’처럼 입력해 주세요.</Text>}
+            placeholder="예: 60g 당, 1봉(40g) 당" style={styles.basisInput} />
+          {!!draftBasis.trim() && !draftReadable && <Text testID="nutrition-basis-hint" style={styles.hint}>‘총 내용량 당’이나 ‘60g 당’처럼 입력해 주세요.</Text>}
           <View style={styles.checkActions}>
             <Pressable testID="nutrition-basis-cancel" accessibilityRole="button" accessibilityLabel="기준 수정 취소" onPress={() => setEditingBasis(false)} style={({ pressed }) => [styles.dialogMain, styles.dialogSecond, styles.dialogHalf, pressed && { opacity: 0.8 }]}><Text style={styles.dialogSecondText}>취소</Text></Pressable>
             <Pressable testID="nutrition-basis-apply" accessibilityRole="button" accessibilityLabel="기준 수정 적용"
@@ -392,7 +400,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           <Text accessibilityRole="header" style={[styles.title, styles.centered]}>{action} 전 확인</Text>
           {(unchecked.length > 0 || !basisConfirmed) && <View style={styles.checkGroup}>
             <Text style={styles.body}>포장지와 비교해 주세요.</Text>
-            {!basisConfirmed && <Text style={styles.checkItem}>기준: {basisText}{packageQuantity ? ` (총 내용량 ${packageQuantity} ${packageUnit})` : ''}</Text>}
+            {!basisConfirmed && <Text style={styles.checkItem}>기준: {formatBasisText(basisText)}{packageQuantity ? ` (총 내용량 ${packageQuantity}${packageUnit})` : ''}</Text>}
             {unchecked.map(item => <Text key={keyOf(item)} style={styles.checkItem}>{item.name} {draftOf(item)} {item.unit}</Text>)}
           </View>}
           {blanks.length > 0 && <View style={styles.checkGroup}>

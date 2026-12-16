@@ -1,10 +1,10 @@
 import { describeNutritionBasis, insertInLabelOrder, isPartOfAbove, orderNutritionValues } from '../src/lib/nutritionReview';
 
 test.each([
-  [{ type: 'total_package' }, '총 내용량당'],
-  [{ type: 'per_quantity', quantity: '100', unit: 'g' }, '100 g당'],
-  [{ type: 'per_serving', quantity: '30', unit: 'g' }, '1회 제공량(30 g)당'],
-  [{ type: 'per_unit', count: '1', countUnit: '봉', quantity: '40', unit: 'g' }, '1봉(40 g)당'],
+  [{ type: 'total_package' }, '총 내용량 당'],
+  [{ type: 'per_quantity', quantity: '100', unit: 'g' }, '100g 당'],
+  [{ type: 'per_serving', quantity: '30', unit: 'g' }, '1회 제공량(30g) 당'],
+  [{ type: 'per_unit', count: '1', countUnit: '봉', quantity: '40', unit: 'g' }, '1봉(40g) 당'],
   [{ type: 'unknown' }, '확인 필요'],
 ])('basis is described without exposing an internal category menu: %j', (basis, expected) => {
   expect(describeNutritionBasis(basis)).toBe(expected);

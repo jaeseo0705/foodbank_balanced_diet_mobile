@@ -60,7 +60,7 @@ const dimensions: Record<string, [string, bigint]> = {
 export function parseNutritionBasis(text: string): NutritionBasis {
   const printedText = text.normalize('NFKC').trim();
   const common = { printedText, needsReview: false, needsUnitWeight: false };
-  if (/^(총\s*내용량|전체|한\s*포장)(당)?$/.test(printedText)) return { ...common, type: 'total_package' };
+  if (/^(총\s*내용량|전체|한\s*포장)\s*(당)?$/.test(printedText)) return { ...common, type: 'total_package' };
   const amount = '(\\d+(?:\\.\\d+)?)\\s*(mg|kg|g|ml|l)';
   const simple = printedText.match(new RegExp(`^${amount}\\s*(?:당)?$`, 'i'));
   if (simple) return { ...common, type: 'per_quantity', quantity: simple[1], unit: canonicalQuantityUnit(simple[2]) };
@@ -68,12 +68,14 @@ export function parseNutritionBasis(text: string): NutritionBasis {
   if (serving) return { ...common, type: 'per_serving', quantity: serving[1], unit: canonicalQuantityUnit(serving[2]) };
   const count = printedText.match(new RegExp(`^(\\d+(?:\\.\\d+)?)\\s*([가-힣]+)\\s*\\(\\s*${amount}\\s*\\)\\s*(?:당)?$`, 'i'));
   if (count) return { ...common, type: 'per_unit', count: count[1], countUnit: count[2], quantity: count[3], unit: canonicalQuantityUnit(count[4]) };
-  throw Error('입력값 기준을 선택하거나 100 g당, 1회 제공량(30 g)당처럼 기준량을 입력해 주세요.');
+  throw Error('영양정보 기준을 ‘총 내용량 당’이나 ‘60g 당’처럼 입력해 주세요.');
 }
 export function resolveNutritionBasis(text: string, original: NutritionBasis): NutritionBasis {
   // Keep explicit OCR structure when the displayed text is unchanged (e.g. 영문 표기).
   if (original.type === 'total_package' && original.quantity && original.unit && text.replace(/\s/g, '') === `${original.quantity}${original.unit}당`) return { ...original };
-  if (original.type !== 'unknown' && text.trim() === original.printedText?.trim()) return { ...original };
+  // Spacing is the app's own style, so it never counts as a change.
+  const bare = (s: string | undefined) => s?.normalize('NFKC').replace(/\s/g, '').toLowerCase();
+  if (original.type !== 'unknown' && bare(text) === bare(original.printedText)) return { ...original };
   return parseNutritionBasis(text);
 }
 

@@ -313,3 +313,10 @@ test('correcting total content changes the metadata, not the printed whole-packa
   assert.equal(saved.package.quantity, '300');
   assert.equal(saved.source.basis.quantity, '80');
 });
+
+test('spacing in a basis never changes its meaning', () => {
+  for (const text of ['60g 당', '60 g당', '60g당', '60 g 당', '60g']) assert.deepEqual([parseNutritionBasis(text).quantity, parseNutritionBasis(text).unit], ['60', 'g'], text);
+  for (const text of ['총 내용량 당', '총 내용량당', '총내용량']) assert.equal(parseNutritionBasis(text).type, 'total_package', text);
+  const printed = basis('per_unit', '40', 'g', { count: '1', countUnit: '봉', printedText: '1봉 (40 g)당' });
+  assert.deepEqual(resolveNutritionBasis('1봉(40g) 당', printed), printed);
+});

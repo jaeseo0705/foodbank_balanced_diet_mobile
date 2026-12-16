@@ -239,7 +239,7 @@ test('public search stays in the app, retries failures and prefills reference da
   expect(byId('public-food-attribution').findAllByType(Text).map(n => [n.props.children].flat().join('')).join(' ')).toContain(publicFoods[0].publisher);
   expect(byId('manual-basis-text')).toBeUndefined();
   expect(byId('reference-question')).toBeDefined();
-  expect(byId('package-option-estimated').props.accessibilityLabel).toBe('자료의 중량 500 g, 추정');
+  expect(byId('package-option-estimated').props.accessibilityLabel).toBe('자료의 중량 500g, 추정');
   await act(async () => { byId('package-option-entered').props.onPress(); });
   expect(byId('reference-question')).toBeUndefined();
   expect(byId('manual-package-unit').props.accessibilityLabel).toContain('g');
@@ -395,7 +395,7 @@ test('structured nutrition allows edits, keeps missing values empty, and clears 
   await act(async () => { byId('nutrition-edit-basis').props.onPress(); });
   await act(async () => { byId('nutrition-basis-text').props.onChangeText('100 g당'); });
   await act(async () => { byId('nutrition-basis-apply').props.onPress(); });
-  expect(byId('nutrition-basis-summary').props.children).toBe('100 g당 · 80 g');
+  expect(byId('nutrition-basis-summary').props.children).toBe('100g 당 · 80g');
   expect(byId('nutrition-value-A002').props.value).toBe('550');
   const client = createFmsClient.mock.results.at(-1).value;
   client.saveNutrition.mockRejectedValueOnce(new Error('저장 연결 실패'));
@@ -628,7 +628,7 @@ test('public reference keeps its 100g values; entered, estimated and unknown tot
   await act(async () => { await byId('public-food-search').props.onPress(); });
   await act(async () => { byId(`public-food-${source.source_key}:${source.record_key}`).props.onPress(); });
   await act(async () => { byId('package-option-estimated').props.onPress(); });
-  expect([byId('reference-package-value').props.children].flat().join('')).toBe('500 g');
+  expect([byId('reference-package-value').props.children].flat().join('')).toBe('500g');
   await act(async () => { byId('reference-package-change').props.onPress(); });
   await act(async () => { byId('package-option-unknown').props.onPress(); });
   expect(byId('reference-package-value').props.children).toBe('미확인');
@@ -656,7 +656,7 @@ test('a product counted in kg skips the amount question and asks only whether a 
   expect(byId('package-option-entered')).toBeUndefined();
   expect(byId('preparation-option-whole')).toBeDefined();
   await act(async () => { byId('preparation-option-whole').props.onPress(); });
-  expect([byId('reference-package-value').props.children].flat().join('')).toBe('1 kg');
+  expect([byId('reference-package-value').props.children].flat().join('')).toBe('1kg');
   expect(byId('reference-package-change')).toBeUndefined();
   expect(byId('reference-preparation-value').props.children).toBe('통째로');
   await act(async () => { await byId('register-nutrition').props.onPress(); });
