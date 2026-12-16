@@ -167,7 +167,7 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
           <Text style={[styles.tabText, section === value && styles.activeTabText]}>{value === 'register' ? '등록' : '조회'}</Text>
         </Pressable>)}
       </View>}
-      {section === 'register' && <Text style={styles.body}>영양정보를 등록할 FMS 물품을 선택해 주세요.</Text>}
+      {section === 'register' && <Text style={styles.body}>영양정보를 등록할 물품을 선택해 주세요.</Text>}
       {section === 'register' && <View style={styles.tabs}>
         {(['individual', 'mixed'] as const).map(mode => <Pressable key={mode} testID={`fms-products-${mode}`} accessibilityRole="tab" accessibilityState={{ selected: listMode === mode }} disabled={!!savingId} onPress={() => { setListMode(mode); setPolicyError(''); }} style={[styles.tab, listMode === mode && styles.activeTab]}>
           <Text style={[styles.tabText, listMode === mode && styles.activeTabText]}>{mode === 'mixed' ? '등록 제외' : '등록 대상'}</Text>
