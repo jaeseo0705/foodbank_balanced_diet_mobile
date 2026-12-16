@@ -86,12 +86,15 @@ npx expo run:ios --device
 
 기기 목록에서 iPhone 시뮬레이터(예: iPhone 18 Pro)나 연결한 실제 iPhone을 고릅니다. 실제 iPhone에 설치하려면 Xcode에서 Apple 계정과 서명을 설정해야 합니다. Android는 `npx expo run:android`로 빌드합니다.
 
-> `npx expo run:ios`를 한 번 실행하면 Expo가 `package.json`의 `ios`·`android` 명령을 `expo run:ios`·`expo run:android`로 바꿀 수 있습니다. 이 변경은 그대로 두어도 됩니다. 다만 `git pull`이 "Your local changes would be overwritten" 오류로 멈추면 아래처럼 받습니다.
+한 번 설치한 뒤에는 `npm run ios`(Android는 `npm run android`)로 실행합니다. 설치한 **영양성분 입력** 앱을 빌드해서 엽니다.
+
+> `npm start`(`expo start`)를 실행하고 `i`를 누르면 설치한 앱이 아니라 **Expo Go**로 열려 글자 읽기를 쓸 수 없습니다. 개발 서버만 켠 경우에는 시뮬레이터 홈 화면에서 **영양성분 입력** 앱을 직접 엽니다.
+>
+> `git pull`이 "Your local changes would be overwritten" 오류로 멈추면 아래처럼 받습니다.
 >
 > ```bash
 > git stash
 > git pull
-> git stash pop
 > ```
 
 ### 다시 빌드가 필요한 경우
@@ -157,6 +160,7 @@ FMS와 **같은 Supabase 프로젝트**의 SQL Editor에서 아래 네 파일을
 **1. 물품 선택**
 
 - FMS 물품 목록에서 영양정보를 등록할 물품을 검색해 고릅니다. 목록은 **등록 대상**과 **등록 제외** 탭으로 나뉩니다.
+- **등록 대상** 목록은 **미등록**과 **등록 완료**로 묶어 물품 수와 함께 보여 줍니다. 카드마다 상태와 등록일을 표시하고, 미등록 물품의 **등록** 버튼만 색을 채웁니다. 저장 형식이나 FMS 단위가 바뀐 물품은 '등록됨 · 다시 확인 필요'로 표시합니다.
 - FMS에서 물품을 바꾼 뒤에는 **새로고침**으로 다시 불러옵니다. 등록된 물품이 없으면 빈 목록을 안내하며, 예시 물품을 만들지 않습니다.
 
 **2. 등록 방법**
@@ -336,7 +340,7 @@ npx expo run:ios --device
 
 **"영양정보 읽기"에서 다시 빌드하라는 안내가 나올 때**
 
-Expo Go로 실행했거나, 로컬 OCR 모듈이 들어가기 전에 빌드한 앱입니다. [처음 실행](#처음-실행)의 빌드 명령으로 다시 설치합니다.
+Expo Go로 열었거나, 로컬 OCR 모듈이 들어가기 전에 빌드한 앱입니다. 시뮬레이터 홈 화면의 **영양성분 입력** 앱으로 열어 보고, 앱이 없거나 같은 안내가 나오면 `npm run ios`로 다시 설치합니다.
 
 **저장할 때 SQL 설치가 필요하다고 나올 때**
 

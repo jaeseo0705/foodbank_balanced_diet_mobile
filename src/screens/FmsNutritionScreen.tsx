@@ -9,6 +9,13 @@ import { NutritionRegistrationScreen } from './NutritionRegistrationScreen';
 import { RegisteredNutritionScreen } from './RegisteredNutritionScreen';
 import { canEditNutrition, hasRegisteredNutrition, readRegisteredNutrition, registeredBasisLabel, registeredDateLabel, registrationKind } from '../lib/registeredNutrition';
 
+// One status per product: shown on the card and used for the two groups of the list.
+function registrationStatus(product: FmsFood): string {
+  if (!hasRegisteredNutrition(product)) return '미등록';
+  const saved = readRegisteredNutrition(product.nutrition);
+  return saved && canEditNutrition(product) ? `✓ 등록 완료 · ${registeredDateLabel(saved.savedAt)}` : '✓ 등록됨 · 다시 확인 필요';
+}
+
 type ProductAction = 'exclude' | 'restore' | 'delete';
 type ProductMenu = { product: FmsFood; left: number; top: number };
 const menuWidth = 220;
@@ -138,6 +145,14 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
   if (section === 'register' && listMode === 'individual') {
     filtered.sort((left, right) => Number(hasRegisteredNutrition(left)) - Number(hasRegisteredNutrition(right)));
   }
+  const groups = section === 'register' && listMode === 'individual';
+  const doneCount = filtered.filter(hasRegisteredNutrition).length;
+  const groupTitle = (index: number) => {
+    if (!groups) return undefined;
+    const done = hasRegisteredNutrition(filtered[index]);
+    if (index > 0 && hasRegisteredNutrition(filtered[index - 1]) === done) return undefined;
+    return done ? { id: 'registered', label: '등록 완료', count: doneCount } : { id: 'unregistered', label: '미등록', count: filtered.length - doneCount };
+  };
   const viewed = products.find(product => `${product.workspaceUserId}:${product.id}` === viewing);
   useEffect(() => { if (viewing && !busy && !error && !viewed) setViewing(undefined); }, [viewing, viewed, busy, error]);
   const selector = <SafeAreaView testID="section-screen" style={styles.screen}>
@@ -165,14 +180,19 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
       {busy ? <ActivityIndicator accessibilityLabel="물품 불러오는 중" color={colors.primary} /> : error ? <View accessibilityRole="alert"><Text testID="fms-products-error" style={styles.body}>{error}</Text><Pressable onPress={load} accessibilityRole="button" style={styles.back}><Text style={styles.link}>다시 시도</Text></Pressable></View> :
         <FlatList data={filtered} keyExtractor={p => `${p.workspaceUserId}:${p.id}`} keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.list} ListEmptyComponent={<Text testID="fms-products-empty" style={styles.body}>{key ? '검색 결과가 없습니다.' : section === 'browse' ? '등록된 영양정보가 없습니다.' : !products.length ? '등록된 물품이 없습니다. FMS에서 물품을 등록한 뒤 새로고침해 주세요.' : listMode === 'mixed' ? '등록에서 제외한 물품이 없습니다.' : '현재 등록 대상 물품이 없습니다. 등록 제외 목록에서 변경할 수 있습니다.'}</Text>}
-          renderItem={({ item }) => section === 'browse' ? <Pressable testID={`registered-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 영양정보 조회`} onPress={() => setViewing(`${item.workspaceUserId}:${item.id}`)} style={styles.product}>
+          renderItem={({ item, index }) => section === 'browse' ? <Pressable testID={`registered-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 영양정보 조회`} onPress={() => setViewing(`${item.workspaceUserId}:${item.id}`)} style={styles.product}>
             <Text style={styles.name}>{item.name}</Text>
             <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
             {(() => { const saved = readRegisteredNutrition(item.nutrition); return saved ? <>
               <Text style={styles.body}>{registeredBasisLabel(saved)}</Text>
               <Text style={styles.note}>{registrationKind(saved)} · {registeredDateLabel(saved.savedAt)}</Text>
             </> : <Text style={styles.note}>영양정보 확인 필요</Text>; })()}
-          </Pressable> : <View style={styles.product}>
+          </Pressable> : <View style={styles.entry}>
+            {(() => { const title = groupTitle(index); return title && <View testID={`fms-group-${title.id}`} style={[styles.group, index > 0 && styles.groupGap]}>
+              <Text accessibilityRole="header" style={styles.groupTitle}>{title.label}</Text>
+              <Text style={styles.groupCount}>{title.count}</Text>
+            </View>; })()}
+            <View style={styles.product}>
             {listMode === 'mixed' ? <>
               <View testID={`fms-product-excluded-${item.id}`} style={styles.productInfo}>
                 <Text style={styles.name}>{item.name}</Text>
@@ -185,8 +205,9 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
                 <Text style={styles.modeLink}>{savingId === item.id ? '저장 중…' : '등록 대상으로 변경'}</Text>
               </Pressable>
             </> : <View style={styles.productRow}>
-              <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택`}
+              <Pressable testID={`fms-product-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 선택, ${hasRegisteredNutrition(item) ? '등록 완료' : '미등록'}`}
                 disabled={!!savingId} onPress={() => open(item)} style={[styles.productInfo, styles.productDetails]}>
+                <Text testID={`fms-product-status-${item.id}`} style={[styles.status, hasRegisteredNutrition(item) ? styles.statusDone : styles.statusOpen]}>{registrationStatus(item)}</Text>
                 <Text style={styles.name}>{item.name}</Text>
                 <Text style={styles.body}>바코드 {item.barcode || '없음'}</Text>
                 <Text style={styles.body}>{[item.category, item.unit, item.brand].filter(Boolean).join(' · ')}</Text>
@@ -195,11 +216,12 @@ export function FmsNutritionScreen({ onBack }: { onBack: () => void }) {
                 <ProductMenuButton product={item} disabled={!!savingId} expanded={menu?.product.id === item.id} onOpen={openMenu} />
                 <Pressable testID={`fms-product-register-${item.id}`} accessibilityRole="button"
                   accessibilityLabel={`${item.name} ${actionLabel(item)}`}
-                  disabled={!!savingId} onPress={() => open(item)} style={styles.registerButton}>
-                  <Text style={styles.link}>{savingId === item.id ? '저장 중…' : actionLabel(item)}</Text>
+                  disabled={!!savingId} onPress={() => open(item)} style={[styles.registerButton, !hasRegisteredNutrition(item) && styles.registerButtonOpen]}>
+                  <Text style={[styles.link, !hasRegisteredNutrition(item) && styles.registerTextOpen]}>{savingId === item.id ? '저장 중…' : actionLabel(item)}</Text>
                 </Pressable>
               </View>
             </View>}
+            </View>
           </View>} />}
     </View>
     <Modal transparent visible={!!(menu || confirmation)} animationType="none" onRequestClose={dismissActions}>
@@ -254,6 +276,14 @@ const styles = StyleSheet.create({
   search: { minHeight: 50, borderWidth: 1, borderColor: colors.inputBorder, borderRadius: radius.control, padding: 12, color: colors.text, fontSize: 17 },
   list: { gap: 12, paddingBottom: 32 },
   product: { padding: 16, borderWidth: 1, borderColor: colors.cardBorder, backgroundColor: colors.cardTop, borderRadius: radius.card, gap: 6 },
+  entry: { gap: 12 },
+  group: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1.5, borderTopColor: colors.ink, paddingTop: 10 },
+  groupGap: { marginTop: 16 },
+  groupTitle: { color: colors.text, fontSize: 17, fontWeight: '700' },
+  groupCount: { color: colors.accentText, fontSize: 17, fontWeight: '700' },
+  status: { alignSelf: 'flex-start', fontSize: 14, lineHeight: 20, fontWeight: '700' },
+  statusOpen: { color: colors.text, borderWidth: 1, borderColor: colors.ink, borderRadius: 4, paddingHorizontal: 8 },
+  statusDone: { color: colors.body, fontWeight: '600' },
   productInfo: { gap: 6 },
   productRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   productDetails: { flex: 1 },
@@ -261,6 +291,8 @@ const styles = StyleSheet.create({
   moreButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   moreButtonOpen: { backgroundColor: colors.avatarBackground },
   registerButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  registerButtonOpen: { paddingHorizontal: 14, borderRadius: radius.control, backgroundColor: colors.primary },
+  registerTextOpen: { color: colors.background },
   menuOverlay: { flex: 1 },
   menu: {
     position: 'absolute', width: menuWidth, backgroundColor: colors.background, borderColor: colors.cardBorder,

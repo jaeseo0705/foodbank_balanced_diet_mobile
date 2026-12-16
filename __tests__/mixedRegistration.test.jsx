@@ -9,7 +9,9 @@ const unregistered = { id: 'p3', name: '미등록 빵', workspaceUserId: 'u1', u
 const mixed = { id: 'p2', name: '혼합 떡', workspaceUserId: 'u1', unit: '개', nutritionPolicyRevision: 2, nutritionRegistrationMode: 'mixed' };
 let renderer, client;
 const byId = id => renderer.root.findAllByProps({ testID: id })[0];
-const press = async id => act(async () => { await byId(id).props.onPress(); });
+// The native component mock answers measureInWindow with nothing; give the menu button a place on screen.
+const placeButtons = () => renderer.root.findAll(node => !!node.instance?.measureInWindow).forEach(node => { node.instance.measureInWindow = callback => callback(280, 340, 44, 44); });
+const press = async id => act(async () => { placeButtons(); await byId(id).props.onPress(); });
 const openExclusion = async () => {
   await press('fms-product-menu-p1');
   await press('fms-product-mode-p1');
@@ -22,9 +24,7 @@ beforeEach(async () => {
     deleteNutrition: jest.fn().mockResolvedValue(8),
   };
   await act(async () => {
-    renderer = create(<FmsCloudContext.Provider value={client}><FmsNutritionScreen onBack={() => {}} /></FmsCloudContext.Provider>, {
-      createNodeMock: () => ({ measureInWindow: callback => callback(280, 340, 44, 44) }),
-    });
+    renderer = create(<FmsCloudContext.Provider value={client}><FmsNutritionScreen onBack={() => {}} /></FmsCloudContext.Provider>);
   });
 });
 
@@ -101,4 +101,15 @@ test('failed deletion keeps the saved nutrition available', async () => {
   await press('fms-product-action-confirm');
   expect(byId('fms-policy-error').props.children).toBe('영양정보가 변경됐습니다.');
   expect(byId('fms-product-register-p1').props.accessibilityLabel).toBe('포장 빵 재등록');
+});
+
+test('registered and unregistered products are separated by headings and a status on each card', async () => {
+  const text = id => [byId(id)].flatMap(node => node.findAll(child => typeof child.type === 'string' && child.children.every(c => typeof c === 'string'))).map(node => node.children.join('')).filter(Boolean);
+  expect(text('fms-group-unregistered')).toEqual(['미등록', '1']);
+  expect(text('fms-group-registered')).toEqual(['등록 완료', '1']);
+  expect(byId('fms-product-status-p3').props.children).toBe('미등록');
+  expect(byId('fms-product-status-p1').props.children).toContain('등록됨');
+  expect(byId('fms-product-p3').props.accessibilityLabel).toBe('미등록 빵 선택, 미등록');
+  await press('fms-products-mixed');
+  expect(byId('fms-group-unregistered')).toBeUndefined();
 });
