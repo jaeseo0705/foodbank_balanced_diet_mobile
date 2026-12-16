@@ -63,6 +63,10 @@ export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 �
 - 며칠치를 짤지는 받은 식품의 양을 보고 정하세요. 최소 1일, 최대 ${MAX_DAYS}일입니다. 받은 식품과 상관없는 끼니로 날짜를 채우지 마세요.
 - 받은 식품을 최대한 쓰되, 받은 수량을 넘겨 쓰지 마세요. 다 쓰지 못하고 남는 식품은 leftovers에 적으세요.
 - 쌀(밥), 김치, 간장, 소금, 식용유는 집에 있다고 봅니다. 그 밖에 필요한 재료는 extra에 최소한으로 적으세요.
+- 1일차는 배분 다음 날입니다. 모든 날을 아침·점심·저녁 세 끼 모두 채우세요.
+- 사람이 실제로 먹는 평범한 식단처럼 짜세요. 아침은 가볍게(빵, 죽, 누룽지, 밥과 국), 점심과 저녁은 밥 위주로 하고, 빵은 저녁에 넣지 마세요.
+- 같은 주재료(예: 제육, 콜리플라워)는 이틀 연속 쓰지 말고, 같은 날 두 끼에 쓰지 마세요. 많이 남는 주재료는 억지로 쓰지 말고 leftovers에 적고, 오래 둘 것은 tip에 냉동 보관을 안내하세요.
+- 모든 끼니에 받은 식품을 넣을 필요는 없습니다. 받은 식품은 하루 1~2끼에 자연스럽게 넣고, 나머지 끼니는 밥·김치·국처럼 집에 있는 재료로 차리세요(uses는 빈 목록).
 - 같은 메뉴를 반복하지 마세요. 같은 메뉴 이름은 식단 전체에서 최대 2번까지이고, 이어진 날의 같은 끼니(예: 1일 점심과 2일 점심)에는 같은 메뉴를 넣지 마세요.
 - 받은 식품의 종류가 적으면 조리법과 곁들임을 바꿔 다양하게 하세요. 예: 제육 → 덮밥, 김치볶음밥, 상추쌈, 찌개에 넣기 / 콜리플라워 → 찜, 볶음, 국, 전.
 - 경관식·영양음료·우유·음료 같은 마실 것은 끼니를 대신하지 말고 곁들임으로만 쓰세요. 같은 마실 것이나 같은 곁들임을 3일 연속 같은 끼니에 넣지 말고, 여러 끼니와 날에 고르게 나눠 넣으세요. 특이사항이나 상담내용에 매일 먹어야 한다고 적혀 있으면 그때만 예외입니다.
@@ -132,7 +136,11 @@ export function repeated(plan: MealPlan): boolean {
   // The same received item at the same meal three days running ("경관식 1캔" every dinner).
   const item = (use: string) => use.replace(/[\d./~약]+\s*(?:개|캔|g|kg|ml|mL|L|조각|봉|팩|병|공기|컵)?|\s+/g, '');
   const at = (i: number, time: string) => new Set(plan.days[i]?.meals.filter(meal => meal.time === time).flatMap(meal => meal.uses.map(item)).filter(Boolean));
-  return plan.days.some((_, i) => i >= 2 && ['아침', '점심', '저녁'].some(time => [...at(i, time)].some(name => at(i - 1, time).has(name) && at(i - 2, time).has(name))));
+  if (plan.days.some((_, i) => i >= 2 && ['아침', '점심', '저녁'].some(time => [...at(i, time)].some(name => at(i - 1, time).has(name) && at(i - 2, time).has(name))))) return true;
+  // The same main food (not a drink) on three days running, at any meal ("제육" every day).
+  const drink = /경관식|음료|우유|야쿠르트|주스|두유|채움|물$/;
+  const daily = (i: number) => new Set(plan.days[i]?.meals.flatMap(meal => meal.uses.map(item)).filter(name => name && !drink.test(name)));
+  return plan.days.some((_, i) => i >= 2 && [...daily(i)].some(name => daily(i - 1).has(name) && daily(i - 2).has(name)));
 }
 
 /** The meal_plan tool call; if Claude answered in text instead, the JSON object in that text. */
