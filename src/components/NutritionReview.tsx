@@ -236,27 +236,36 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
     setPickerOpen(false);
   }
   const multipleBases = result.review.notes.some(note => note.includes('여러 기준') || note.includes('기준량이 여러 개'));
+  const readableBasis = !!readBasis(basisText, result.basis);
+  const basisSummary = [readableBasis ? basisText : '', packageQuantity ? `${packageQuantity} ${packageUnit}` : ''].filter(Boolean).join(' · ') || '없음';
+  const basisStatus = !readableBasis || !packageQuantity.trim() ? '입력 필요' : !basisConfirmed ? '확인 필요' : undefined;
+  const canApplyBasis = !!readBasis(draftBasis, result.basis) && !!draftUnit.trim() && isNutritionNumber(draftQuantity) && Number(draftQuantity) > 0;
+  const draftReadable = !!readBasis(draftBasis, result.basis);
   function editBasis() {
-    setDraftBasis(basisText); setDraftQuantity(packageQuantity); setDraftUnit(packageUnit); setEditingBasis(true);
-  }
-  function toggleEditing() {
-    if (editingValues) setEditingValues(false);
-    else { setEditingValues(true); editBasis(); }
+    setDraftBasis(readableBasis ? basisText : ''); setDraftQuantity(packageQuantity); setDraftUnit(packageUnit); setEditingBasis(true);
   }
   return (
     <View testID="nutrition-review" pointerEvents={saving ? "none" : "auto"} style={styles.section}>
       <View testID="nutrition-info-card" style={styles.card}>
         {entryMode !== 'manual' && <View testID="photo-fms-food-summary"><Text style={styles.body}>{food ? `${food.name} · 바코드 ${food.barcode || '없음'}` : '영양정보를 입력할 식품'}</Text></View>}
-        <Text accessibilityRole="header" style={styles.title}>영양정보{entryMode === 'manual' ? ' 입력' : ' 확인'}</Text>
-        {entryMode === 'photo' ? <View style={styles.summary}>
-          <View style={{ flex: 1, gap: 6 }}>
-            {packageQuantity !== '' && <Text style={styles.body}>총 내용량 {packageQuantity} {packageUnit}</Text>}
-            <Text testID="nutrition-basis-summary" style={styles.body}>영양정보 기준: {basisText}</Text>
+        <View style={styles.summary}>
+          <Text accessibilityRole="header" style={[styles.title, { flex: 1 }]}>영양정보{entryMode === 'manual' ? ' 입력' : entryMode === 'photo' && editingValues ? ' 수정' : ' 확인'}</Text>
+          {entryMode === 'photo' && <Pressable testID="nutrition-edit-values" accessibilityRole="button" accessibilityLabel={editingValues ? '함량 수정 완료' : '함량 수정'} onPress={() => setEditingValues(!editingValues)}
+            style={({ pressed }) => [styles.editButton, editingValues && styles.editButtonOn, pressed && { opacity: 0.8 }]}>
+            <Text style={[styles.editButtonText, editingValues && styles.editButtonTextOn]}>{editingValues ? '완료' : '수정'}</Text>
+          </Pressable>}
+        </View>
+        {entryMode === 'photo' ? <Pressable testID="nutrition-edit-basis" accessibilityRole="button" accessibilityLabel={`영양정보 기준 ${basisSummary}${basisStatus ? `, ${basisStatus}` : ''}, 변경`} onPress={editBasis}
+          style={({ pressed }) => [styles.basisRow, basisStatus && styles.basisRowAttention, pressed && { opacity: 0.8 }]}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <View style={styles.metaValueLine}>
+              <Text style={styles.hint}>기준</Text>
+              {basisStatus && <Text testID="nutrition-basis-status" style={styles.statusTag}>{basisStatus}</Text>}
+            </View>
+            <Text testID="nutrition-basis-summary" style={styles.basisValue}>{basisSummary}</Text>
           </View>
-          <Pressable testID="nutrition-edit-basis" accessibilityRole="button" accessibilityLabel={editingValues ? '수정 완료' : '영양정보 수정'} onPress={toggleEditing} style={styles.edit}>
-            <Text style={styles.editText}>{editingValues ? '완료' : '수정'}</Text>
-          </Pressable>
-        </View> : isReference ? <View style={styles.manualFields}>
+          <Text style={styles.editText}>변경 ›</Text>
+        </Pressable> : isReference ? <View style={styles.manualFields}>
           {packageStatus === 'entered' && !fixedPackage ? <>
             <View style={styles.metaLine}>
               <Text style={styles.body}>1{food?.unit || '개'}당 총 내용량</Text>
@@ -289,7 +298,7 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           </View>}
           <Text testID="reference-basis" accessibilityRole="header" style={styles.basisTitle}>{preparation ? '먹는 부분 ' : ''}{basisText} 영양정보</Text>
         </View> : <View style={styles.manualFields}>
-          <Text style={styles.body}>FMS 1{food?.unit || '개'}당 총 내용량</Text>
+          <Text style={styles.body}>1{food?.unit || '개'}당 총 내용량</Text>
           <View style={styles.quantityLine}>
             <QuantityInput testID="manual-package-quantity" accessibilityLabel="총 내용량" value={packageQuantity}
               onChangeText={setPackageQuantity} style={styles.input} />
@@ -302,7 +311,6 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
         </View>}
         {entryMode === 'photo' && result.review.tilted && <Text testID="nutrition-tilt-warning" style={styles.hint}>이름과 함량의 줄이 맞지 않아 비워 두었습니다. 표를 평평하게 펴고 다시 촬영해 주세요.</Text>}
         {multipleBases && <Text style={styles.hint}>사진에 기준량이 여러 개 있습니다. 사용할 열 하나와 각 함량을 확인해 주세요.</Text>}
-        {entryMode === 'photo' && !multipleBases && (result.basis.needsReview || result.basis.needsUnitWeight) && <Text style={styles.hint}>사진에 적힌 기준을 확인해 주세요.</Text>}
         {normalizationError !== '' && !(isReference && referenceBasis && !(packageStatus && (packageStatus !== 'entered' || packageQuantity.trim()))) && <Text testID="nutrition-normalization-error" style={styles.hint}>{normalizationError}</Text>}
         {(isReference ? inLabelOrder([...result.required, ...(previewExpanded ? result.additional : [])]) : values).map((item, i, shown) => <ValueRow part={isPartOfAbove(shown, i)} key={item.code ?? i} item={item} id={`nutrition-value-${item.code}`} value={valueDrafts[item.code ?? item.name] ?? ''} locked={isLocked(item)} status={statusOf(item)} onConfirm={() => confirmValue(item)}
           operator={operatorDrafts[item.code ?? item.name]} onOperatorChange={operator => setOperatorDrafts(previous => ({ ...previous, [item.code ?? item.name]: operator }))}
@@ -358,8 +366,8 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
       </Modal>
       <Modal visible={editingBasis} transparent animationType="fade" onRequestClose={() => setEditingBasis(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.backdrop}><View style={styles.modal} accessibilityViewIsModal testID="nutrition-basis-editor">
-          <Text accessibilityRole="header" style={styles.title}>영양정보 기준 수정</Text>
-          <Text style={styles.body}>FMS 1{food?.unit || '개'}당 총 내용량</Text>
+          <Text accessibilityRole="header" style={styles.title}>기준 변경</Text>
+          <Text style={styles.body}>1{food?.unit || '개'}당 총 내용량</Text>
           <View style={styles.quantityLine}>
             <QuantityInput testID="nutrition-package-quantity" accessibilityLabel="총 내용량" value={draftQuantity}
               onChangeText={setDraftQuantity} style={styles.input} />
@@ -368,13 +376,13 @@ export function NutritionReview({ result, lines = [], entryMode = 'photo', food,
           <Text style={styles.body}>영양정보 기준</Text>
           <TextInput placeholderTextColor={colors.placeholder} testID="nutrition-basis-text" accessibilityLabel="영양정보 기준" value={draftBasis} onChangeText={setDraftBasis}
             placeholder="예: 총 내용량당, 100 g당, 1봉(40 g)당" style={styles.basisInput} />
-          <Text style={styles.hint}>영양성분표에 적힌 기준과 함량을 그대로 등록합니다.</Text>
-          <View style={styles.summary}>
-            <Pressable accessibilityRole="button" accessibilityLabel="기준 수정 취소" onPress={() => setEditingBasis(false)} style={styles.edit}><Text style={styles.editText}>취소</Text></Pressable>
+          {!!draftBasis.trim() && !draftReadable && <Text testID="nutrition-basis-hint" style={styles.hint}>‘총 내용량당’이나 ‘100 g당’처럼 입력해 주세요.</Text>}
+          <View style={styles.checkActions}>
+            <Pressable testID="nutrition-basis-cancel" accessibilityRole="button" accessibilityLabel="기준 수정 취소" onPress={() => setEditingBasis(false)} style={({ pressed }) => [styles.dialogMain, styles.dialogSecond, styles.dialogHalf, pressed && { opacity: 0.8 }]}><Text style={styles.dialogSecondText}>취소</Text></Pressable>
             <Pressable testID="nutrition-basis-apply" accessibilityRole="button" accessibilityLabel="기준 수정 적용"
-              disabled={!draftBasis.trim() || !draftUnit.trim() || (!!draftQuantity && (!isNutritionNumber(draftQuantity) || Number(draftQuantity) <= 0))}
-              onPress={() => { setBasisText(draftBasis.trim()); setPackageQuantity(draftQuantity); setPackageUnit(draftUnit.trim()); setBasisConfirmed(true); setEditingBasis(false); }} style={styles.edit}>
-              <Text style={styles.editText}>적용</Text>
+              disabled={!canApplyBasis}
+              onPress={() => { setBasisText(draftBasis.trim()); setPackageQuantity(draftQuantity); setPackageUnit(draftUnit.trim()); setBasisConfirmed(true); setEditingBasis(false); }} style={({ pressed }) => [styles.dialogMain, styles.dialogHalf, !canApplyBasis && { opacity: 0.4 }, pressed && { opacity: 0.8 }]}>
+              <Text style={styles.dialogMainText}>적용</Text>
             </Pressable>
           </View>
         </View></KeyboardAvoidingView>
@@ -431,6 +439,13 @@ const styles = StyleSheet.create({
   hint: { color: colors.body, fontSize: 14, lineHeight: 22 },
   summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   edit: { minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' },
+  editButton: { minHeight: 44, minWidth: 64, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, borderRadius: radius.control },
+  editButtonOn: { backgroundColor: colors.primary },
+  editButtonText: { color: colors.primary, fontSize: 16, fontWeight: '700' },
+  editButtonTextOn: { color: colors.background },
+  basisRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, borderWidth: 1, borderColor: colors.cardBorder, borderRadius: radius.card, paddingHorizontal: 14, paddingVertical: 10 },
+  basisRowAttention: { borderColor: colors.ink, borderWidth: 1.5 },
+  basisValue: { color: colors.text, fontSize: 17, lineHeight: 25, fontWeight: '700' },
   editText: { color: colors.primary, fontSize: 16, fontWeight: '600' },
   valueRow: { borderTopWidth: 1, borderTopColor: colors.cardBorder, paddingTop: 14, paddingBottom: 4, gap: 6 },
   quantityLine: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'nowrap' },

@@ -395,7 +395,7 @@ test('structured nutrition allows edits, keeps missing values empty, and clears 
   await act(async () => { byId('nutrition-edit-basis').props.onPress(); });
   await act(async () => { byId('nutrition-basis-text').props.onChangeText('100 g당'); });
   await act(async () => { byId('nutrition-basis-apply').props.onPress(); });
-  expect(byId('nutrition-basis-summary').props.children).toEqual(['영양정보 기준: ', '100 g당']);
+  expect(byId('nutrition-basis-summary').props.children).toBe('100 g당 · 80 g');
   expect(byId('nutrition-value-A002').props.value).toBe('550');
   const client = createFmsClient.mock.results.at(-1).value;
   client.saveNutrition.mockRejectedValueOnce(new Error('저장 연결 실패'));
@@ -429,10 +429,10 @@ test('photo nutrition values are locked until 수정 is pressed, and 취소 retu
   await selectOcrPhoto();
   await act(async () => { byId('read-nutrition-text').props.onPress(); });
   expect(byId('nutrition-value-A002').props.editable).toBe(false);
-  await act(async () => { byId('nutrition-edit-basis').props.onPress(); });
-  await act(async () => { byId('nutrition-basis-apply').props.onPress(); });
+  await act(async () => { byId('nutrition-edit-values').props.onPress(); });
+  expect(byId('nutrition-basis-editor')).toBeUndefined();
   expect(byId('nutrition-value-A002').props.editable).toBe(true);
-  await act(async () => { byId('nutrition-edit-basis').props.onPress(); });
+  await act(async () => { byId('nutrition-edit-values').props.onPress(); });
   expect(byId('nutrition-value-A002').props.editable).toBe(false);
   expect(byId('cancel-nutrition')).toBeDefined();
   await act(async () => { byId('cancel-nutrition').props.onPress(); });

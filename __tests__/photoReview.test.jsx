@@ -129,3 +129,32 @@ test('sugars and the fats are indented under carbohydrate and fat, numbers are n
   expect(['A004', 'A007', 'A006'].map(padding)).toEqual([16, 16, 16]);
   await act(async () => { tree.unmount(); });
 });
+
+test('the basis is changed on its own row and never interrupts editing the amounts', async () => {
+  const label = ['영양정보', '총 내용량 190 mL', '총 내용량당', '나트륨 60 mg'].map((text, i) => ({ text, confidence: 0.9, bounds: { x: 0.1, y: 0.1 + i * 0.05, width: 0.5, height: 0.02 } }));
+  const tree = await render(parseNutrition(label));
+  const press = id => act(async () => { byId(tree, id).props.onPress(); });
+  expect(byId(tree, 'nutrition-basis-summary').props.children).toBe('총 내용량당 · 190 mL');
+  expect(byId(tree, 'nutrition-basis-status')).toBeUndefined();
+  await press('nutrition-edit-values');
+  expect(byId(tree, 'nutrition-basis-editor')).toBeUndefined();
+  expect(byId(tree, 'nutrition-value-A002').props.editable).toBe(true);
+  await press('nutrition-edit-values');
+  await press('nutrition-edit-basis');
+  expect(byId(tree, 'nutrition-value-A002').props.editable).toBe(false);
+  await act(async () => { byId(tree, 'nutrition-basis-text').props.onChangeText('백 미리'); });
+  expect(byId(tree, 'nutrition-basis-hint')).toBeDefined();
+  expect(byId(tree, 'nutrition-basis-apply').props.disabled).toBe(true);
+  await act(async () => { byId(tree, 'nutrition-basis-text').props.onChangeText('100 mL당'); });
+  await press('nutrition-basis-apply');
+  expect(byId(tree, 'nutrition-basis-summary').props.children).toBe('100 mL당 · 190 mL');
+  await act(async () => { tree.unmount(); });
+});
+
+test('a basis the photo did not give is marked on its row and starts empty', async () => {
+  const tree = await render(parseNutrition(lines.filter(l => !l.text.includes('내용량'))));
+  expect(byId(tree, 'nutrition-basis-status').props.children).toBe('입력 필요');
+  await act(async () => { byId(tree, 'nutrition-edit-basis').props.onPress(); });
+  expect(byId(tree, 'nutrition-basis-text').props.value).toBe('');
+  await act(async () => { tree.unmount(); });
+});
