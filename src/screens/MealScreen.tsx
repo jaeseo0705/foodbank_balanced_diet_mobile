@@ -86,7 +86,7 @@ export function MealScreen({ onBack }: { onBack: () => void }) {
               return <Pressable testID={`meal-person-${item.id}`} accessibilityRole="button" onPress={() => setPerson(item)} style={({ pressed }) => [styles.person, pressed && styles.pressed]}>
                 <View style={shared.itemText}><Text style={shared.name}>{item.name}</Text>{!!item.note && <Text style={shared.note}>{item.note}</Text>}</View>
                 <Text testID={`meal-person-status-${item.id}`} style={saved?.items.length ? shared.tag : shared.note}>{saved?.items.length ? '물품 확인함' : '물품 확인 전'}</Text>
-                <Pressable testID={`meal-person-remove-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 명단에서 빼기`} disabled={busy} onPress={() => { setActionError(''); setRemoving(item); }} style={shared.remove}><Text style={shared.link}>빼기</Text></Pressable>
+                <Pressable testID={`meal-person-remove-${item.id}`} accessibilityRole="button" accessibilityLabel={`${item.name} 명단에서 제외`} disabled={busy} onPress={() => { setActionError(''); setRemoving(item); }} style={shared.remove}><Text style={shared.link}>제외</Text></Pressable>
                 <Text accessible={false} style={styles.chevron}>›</Text>
               </Pressable>;
             }} />
@@ -102,8 +102,8 @@ export function MealScreen({ onBack }: { onBack: () => void }) {
         </Pressable>)}
       {others.length > 30 && <Text style={shared.body}>이름으로 검색해 좁혀 주세요. ({others.length}명)</Text>}
     </Dialog>}
-    {removing && <Dialog testID="meal-remove-dialog" title={`${removing.name} 님을 명단에서 뺄까요?`} onClose={() => setRemoving(undefined)} actions={[
-      { id: 'meal-remove-confirm', label: busy ? '처리 중…' : '빼기', danger: true, onPress: () => remove(removing) },
+    {removing && <Dialog testID="meal-remove-dialog" title={`${removing.name} 님을 명단에서 제외할까요?`} onClose={() => setRemoving(undefined)} actions={[
+      { id: 'meal-remove-confirm', label: busy ? '처리 중…' : '제외', danger: true, onPress: () => remove(removing) },
       { id: 'meal-remove-cancel', label: '취소', onPress: () => setRemoving(undefined) }]}>
       {reply?.received.find(row => row.recipientId === removing.id)?.items.length ? <Text style={shared.body}>확인한 받은 물품도 함께 지워집니다.</Text> : null}
       {!!actionError && <Text accessibilityRole="alert" style={shared.error}>{actionError}</Text>}
