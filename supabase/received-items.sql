@@ -1,6 +1,7 @@
 -- Supabase SQL Editor에서 한 번 실행합니다. 같은 SQL을 다시 실행해도 됩니다.
 -- 먼저 distribution-plan.sql이 실행되어 있어야 합니다. 접수·제공·재고 수량과 배분안은 바꾸지 않습니다.
 -- 앱의 '맞춤 식단'에서 확인한, 식단을 요청한 이용자가 실제로 받은 물품을 배분안별로 저장합니다.
+-- 물품이 0개인 기록은 '식단을 요청했지만 받은 물품은 아직 확인하지 않음'을 뜻합니다.
 begin;
 
 create table if not exists public.fms_received_items (
@@ -82,7 +83,7 @@ begin
      or p_items is null or jsonb_typeof(p_items) is distinct from 'array' or octet_length(p_items::text) > 524288 then
     raise exception 'FMS_RECEIVED_INVALID' using errcode = '22023';
   end if;
-  if jsonb_array_length(p_items) not between 1 and 50 then
+  if jsonb_array_length(p_items) not between 0 and 50 then
     raise exception 'FMS_RECEIVED_INVALID' using errcode = '22023';
   end if;
   for item in select e.item from jsonb_array_elements(p_items) as e(item) loop

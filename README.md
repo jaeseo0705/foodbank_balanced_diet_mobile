@@ -34,7 +34,7 @@ FMS(웹)와 같은 Supabase 계정으로 로그인합니다. 앱은 FMS 자료�
 | **영양성분 등록** | **등록 / 조회** 탭에서 영양정보를 등록하거나, 저장된 내용을 확인·수정합니다. |
 | **재고 현황** | FMS 입출고 기록으로 계산한 물품별 현재 재고를 보여 줍니다. |
 | **배분** | 한 사람에게 줄 물품과 수량을 배분안으로 만들어 저장합니다. 재고에 있는 물품으로 꾸러미를 추천받을 수 있습니다. |
-| **맞춤 식단** | 식단을 요청한 이용자가 실제로 받은 물품을 배분안을 바탕으로 확인해 저장합니다. 식단 추천은 아직 없습니다. |
+| **맞춤 식단** | ① 배분안마다 식단을 요청한 이용자를 명단에 추가하고, ② 그 사람이 실제로 받은 물품을 배분안을 바탕으로 확인해 저장합니다. 식단 추천(③)은 아직 없습니다. |
 | **프로필** | 설정, 앱 정보, 로그아웃 |
 
 ---
@@ -122,7 +122,7 @@ FMS와 **같은 Supabase 프로젝트**의 SQL Editor에서 아래 네 파일을
 | [`supabase/product-nutrition.sql`](supabase/product-nutrition.sql) | 물품 영양정보 저장·삭제 RPC `fms_save_product_nutrition`, `fms_delete_product_nutrition` |
 | [`supabase/mixed-food.sql`](supabase/mixed-food.sql) | 영양정보 등록 제외 설정 RPC. 함께 설치되는 `fms_meal_requests` 테이블과 RPC는 이전 맞춤 식단 화면용이며 지금 앱은 쓰지 않습니다. |
 | [`supabase/distribution-plan.sql`](supabase/distribution-plan.sql) | 배분안 저장 테이블과 목록·저장·삭제 RPC |
-| [`supabase/received-items.sql`](supabase/received-items.sql) | 받은 물품 확인 테이블과 RPC. `distribution-plan.sql`을 먼저 실행해야 합니다. |
+| [`supabase/received-items.sql`](supabase/received-items.sql) | 식단 요청 명단과 받은 물품 확인 테이블·RPC(물품 0개 = 명단에만 있음). `distribution-plan.sql`을 먼저 실행해야 합니다. |
 
 - 공공 식품 DB 검색(`fms_food_search`)은 FMS 웹 저장소의 공공 DB SQL과 적용된 자료를 사용합니다.
 - 앱은 공개용 URL과 publishable key만 사용합니다. service_role·secret key는 쓰지 않습니다. 계정별 권한(RLS)은 서버 설정을 그대로 따릅니다.

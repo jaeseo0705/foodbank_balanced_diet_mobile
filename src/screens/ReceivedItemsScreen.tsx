@@ -15,7 +15,9 @@ const message = (reason: unknown) => reason instanceof Error ? reason.message : 
 // Staff check what this person really received. The plan only fills the first draft.
 export function ReceivedItemsScreen({ plan, recipient, saved, onClose }: { plan: DistributionPlan; recipient: Recipient; saved?: ReceivedRecord; onClose: (changed: boolean) => void }) {
   const client = useFmsCloud();
-  const [items, setItems] = useState<ReceivedItem[]>(() => saved?.items ?? itemsFromPlan(plan));
+  // A person only on the request list has no checked items yet: start from the plan.
+  const confirmed = !!saved?.items.length;
+  const [items, setItems] = useState<ReceivedItem[]>(() => confirmed ? saved!.items : itemsFromPlan(plan));
   const [view, setView] = useState<{ name: 'list' | 'add' } | { name: 'actual'; productId: string }>({ name: 'list' });
   const [stock, setStock] = useState<DistributionStock>(), [stockError, setStockError] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [dialog, setDialog] = useState<'leave' | 'delete'>();
@@ -56,8 +58,8 @@ export function ReceivedItemsScreen({ plan, recipient, saved, onClose }: { plan:
   if (open) return <ActualItems item={open} recipient={recipient} onBack={() => setView({ name: 'list' })} onSave={actual => { change(open.productId, { actual }); setView({ name: 'list' }); }} />;
 
   return <Frame title="받은 물품 확인" onBack={leave} testID="received-screen"
-    right={saved && <Pressable testID="received-delete" accessibilityRole="button" accessibilityLabel="받은 물품 확인 삭제" disabled={busy} onPress={() => setDialog('delete')} style={[shared.headerButton, shared.right]}><Text style={[shared.link, shared.danger]}>삭제</Text></Pressable>}
-    bottom={<>{!!error && <Text testID="received-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}<Primary testID="received-confirm" label={busy ? '저장 중…' : '확인 완료'} disabled={busy || !items.length || (!!saved && !dirty)} onPress={() => { void save(); }} /></>}>
+    right={confirmed && <Pressable testID="received-delete" accessibilityRole="button" accessibilityLabel="받은 물품 확인 삭제" disabled={busy} onPress={() => setDialog('delete')} style={[shared.headerButton, shared.right]}><Text style={[shared.link, shared.danger]}>삭제</Text></Pressable>}
+    bottom={<>{!!error && <Text testID="received-error" accessibilityRole="alert" style={shared.error}>{error}</Text>}<Primary testID="received-confirm" label={busy ? '저장 중…' : '확인 완료'} disabled={busy || !items.length || (confirmed && !dirty)} onPress={() => { void save(); }} /></>}>
     <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets contentContainerStyle={shared.scroll}>
       <View><Text style={styles.person}>{recipient.name}</Text><Text style={shared.body}>{planDay(plan.date)} 배분안</Text></View>
       <View style={shared.section}><Text style={shared.sectionTitle}>받은 물품</Text><Text style={shared.body}>{items.length}개</Text></View>
@@ -86,8 +88,8 @@ export function ReceivedItemsScreen({ plan, recipient, saved, onClose }: { plan:
       { id: 'received-leave-save', label: '확인 완료', primary: true, onPress: () => { void save(); } },
       { id: 'received-leave-discard', label: '저장하지 않고 나가기', onPress: () => onClose(false) },
       { id: 'received-leave-stay', label: '계속 작성', onPress: () => setDialog(undefined) }]} />}
-    {dialog === 'delete' && saved && <Dialog testID="received-delete-dialog" title="확인한 받은 물품을 삭제할까요?" onClose={() => setDialog(undefined)} actions={[
-      { id: 'received-delete-confirm', label: '삭제', danger: true, onPress: () => { void run(() => client.deleteReceivedItems(plan.id, recipient.id, saved.revision)); } },
+    {dialog === 'delete' && saved && <Dialog testID="received-delete-dialog" title="확인한 받은 물품을 지울까요?" onClose={() => setDialog(undefined)} actions={[
+      { id: 'received-delete-confirm', label: '삭제', danger: true, onPress: () => { void run(() => client.saveMealRequest(plan.id, recipient.id, saved.revision)); } },
       { id: 'received-delete-cancel', label: '취소', onPress: () => setDialog(undefined) }]} />}
   </Frame>;
 }

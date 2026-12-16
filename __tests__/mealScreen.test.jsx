@@ -16,11 +16,15 @@ const press = async id => { await act(async () => { await byId(id).props.onPress
 const type = async (id, value) => { await act(async () => { byId(id).props.onChangeText(value); }); };
 const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join('') : node?.children ? text(node.children) : '';
 const shown = id => text(byId(id));
-async function render(rows = plans()) {
-  received = [];
+// Both people already asked for a meal (on the list, nothing checked yet) unless a test starts empty.
+const requested = () => people.map(person => ({ recipientId: person.id, revision: 1, items: [], updatedAt: 'then' }));
+const upsert = (recipientId, revision, items) => { received = [...received.filter(row => row.recipientId !== recipientId), { recipientId, revision: revision + 1, items, updatedAt: 'now' }]; };
+async function render(rows = plans(), start = requested()) {
+  received = start;
   client = { loadDistributionPlans: jest.fn().mockResolvedValue(rows), loadDistributionInventory: jest.fn().mockResolvedValue(stock()), searchFoods: jest.fn().mockResolvedValue([publicFoods[0]]),
-    loadReceivedItems: jest.fn(async () => ({ recipients: people, received })), deleteReceivedItems: jest.fn(async () => { received = []; }),
-    saveReceivedItems: jest.fn(async (planId, recipientId, revision, items) => { received = [{ recipientId, revision: revision + 1, items, updatedAt: 'now' }]; return { revision: revision + 1, updatedAt: 'now' }; }) };
+    loadReceivedItems: jest.fn(async () => ({ recipients: people, received })), deleteReceivedItems: jest.fn(async (planId, recipientId) => { received = received.filter(row => row.recipientId !== recipientId); }),
+    saveMealRequest: jest.fn(async (planId, recipientId, revision) => { upsert(recipientId, revision, []); }),
+    saveReceivedItems: jest.fn(async (planId, recipientId, revision, items) => { upsert(recipientId, revision, items); return { revision: revision + 1, updatedAt: 'now' }; }) };
   await act(async () => { renderer = create(<FmsCloudContext.Provider value={client}><MealScreen onBack={jest.fn()} /></FmsCloudContext.Provider>); });
 }
 beforeEach(async () => { jest.useFakeTimers(); jest.setSystemTime(new Date('2026-12-19T03:00:00Z')); await render(); });
@@ -32,9 +36,14 @@ test('a meal starts only from a saved plan, and the latest plan up to today is c
   await act(async () => { renderer.unmount(); }); await render([]); expect(shown('meal-no-plan')).toContain('배분안을 먼저'); expect(byId('meal-person-p1')).toBeUndefined();
 });
 
-test('people are searched by name and the birth date is shown only when the server sends it', async () => {
-  expect(shown('meal-person-p1')).not.toContain('19'); expect(shown('meal-person-p2')).toContain('1951-01-01');
-  await type('meal-person-query', '나'); expect(byId('meal-person-p1')).toBeUndefined(); expect(byId('meal-person-p2')).toBeDefined();
+test('the list starts empty: people who asked are added first, can be taken out, and the birth date tells same names apart', async () => {
+  await act(async () => { renderer.unmount(); }); await render(plans(), []);
+  expect(shown('meal-person-empty')).toContain('먼저 추가'); expect(byId('meal-person-p1')).toBeUndefined();
+  await press('meal-person-add'); expect(shown('meal-add-p2')).toContain('1951-01-01'); await type('meal-add-query', '가'); expect(byId('meal-add-p2')).toBeUndefined();
+  await press('meal-add-p1'); expect(client.saveMealRequest).toHaveBeenCalledWith(ids.past, 'p1', 0);
+  expect(byId('meal-add-dialog')).toBeUndefined(); expect(shown('meal-person-status-p1')).toBe('물품 확인 전'); expect(byId('meal-person-p2')).toBeUndefined();
+  await press('meal-person-add'); await press('meal-add-p2'); expect(byId('meal-person-p2')).toBeDefined();
+  await press('meal-person-remove-p2'); await press('meal-remove-confirm'); expect(client.deleteReceivedItems).toHaveBeenCalledWith(ids.past, 'p2', 1); expect(byId('meal-person-p2')).toBeUndefined();
 });
 
 test('the plan is prefilled, staff take out, put back and add, and the confirmed list is saved for that person', async () => {
@@ -42,7 +51,7 @@ test('the plan is prefilled, staff take out, put back and add, and the confirmed
   await press('received-remove-bread'); expect(shown('received-removed')).toContain('빵'); await press('received-restore-bread'); expect(byId('received-removed')).toBeUndefined();
   await press('received-remove-bread'); await type('received-quantity-rice', '2'); await press('received-add'); await press('plan-choose-tuna'); await press('plan-add-confirm');
   await press('received-confirm');
-  expect(client.saveReceivedItems.mock.calls[0]).toEqual([ids.past, 'p1', 0, [{ productId: 'rice', name: '즉석밥', unit: '개', quantity: '2', actual: [] }, { productId: 'tuna', name: '참치', unit: '캔', quantity: '1', actual: [] }]]);
+  expect(client.saveReceivedItems.mock.calls[0]).toEqual([ids.past, 'p1', 1, [{ productId: 'rice', name: '즉석밥', unit: '개', quantity: '2', actual: [] }, { productId: 'tuna', name: '참치', unit: '캔', quantity: '1', actual: [] }]]);
   expect(shown('meal-person-p1')).toContain('물품 확인함'); expect(shown('meal-person-p2')).not.toContain('물품 확인함');
   await press('meal-person-p1'); expect(byId('received-quantity-rice').props.value).toBe('2'); expect(shown('received-removed')).toContain('빵'); expect(byId('received-confirm').props.disabled).toBe(true);
 });
@@ -71,8 +80,9 @@ test('unsaved changes are asked about, an untouched draft is not, and a record c
   await press('meal-person-p1'); await press('back-button'); expect(byId('meal-screen')).toBeDefined();
   await press('meal-person-p1'); await press('received-remove-bread'); await press('back-button'); expect(byId('received-leave-dialog')).toBeDefined(); await press('received-leave-save');
   expect(client.saveReceivedItems).toHaveBeenCalledTimes(1);
-  await press('meal-person-p1'); await press('received-delete'); expect(client.deleteReceivedItems).not.toHaveBeenCalled(); await press('received-delete-confirm');
-  expect(client.deleteReceivedItems).toHaveBeenCalledWith(ids.past, 'p1', 1); expect(shown('meal-person-p1')).not.toContain('물품 확인함');
+  await press('meal-person-p1'); await press('received-delete'); expect(client.saveMealRequest).not.toHaveBeenCalled(); await press('received-delete-confirm');
+  // Clearing what was checked keeps the person on the list.
+  expect(client.saveMealRequest).toHaveBeenCalledWith(ids.past, 'p1', 2); expect(shown('meal-person-status-p1')).toBe('물품 확인 전');
 });
 
 test('load and save failures keep what was entered and can be retried', async () => {

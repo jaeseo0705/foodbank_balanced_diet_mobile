@@ -202,6 +202,13 @@ export function createFmsClient(onExpired: () => void) {
     if (!reply || reply.revision !== expectedRevision + 1 || typeof reply.updated_at !== 'string') throw Error('저장 결과를 확인하지 못했습니다. 이용자를 다시 선택해 확인해 주세요.');
     return { revision: reply.revision, updatedAt: reply.updated_at };
   }
+  // Puts a person on the plan's meal request list, or clears what was checked while keeping them on it.
+  async function saveMealRequest(planId: string, recipientId: string, expectedRevision: number): Promise<void> {
+    const jwt = await token(), current = generation;
+    const reply = await request('/rest/v1/rpc/fms_save_received_items', { token: jwt, body: { p_plan_id: planId, p_recipient_id: recipientId, p_expected_revision: expectedRevision, p_items: [] } });
+    if (generation !== current) throw Error('다시 로그인해 주세요.');
+    if (!reply || reply.revision !== expectedRevision + 1) throw Error('저장 결과를 확인하지 못했습니다. 다시 불러와 확인해 주세요.');
+  }
   async function deleteReceivedItems(planId: string, recipientId: string, expectedRevision: number): Promise<void> {
     const jwt = await token(), current = generation;
     const reply = await request('/rest/v1/rpc/fms_delete_received_items', { token: jwt, body: { p_plan_id: planId, p_recipient_id: recipientId, p_expected_revision: expectedRevision } });
@@ -232,7 +239,7 @@ export function createFmsClient(onExpired: () => void) {
     if (generation !== current) throw Error('다시 로그인해 주세요.');
     if (reply?.deleted !== id) throw Error('삭제 결과를 확인하지 못했습니다. 배분안 목록을 새로고침해 확인해 주세요.');
   }
-  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadReceivedItems, saveReceivedItems, deleteReceivedItems, loadDistributionPlans, saveDistributionPlan, deleteDistributionPlan, clear };
+  return { signIn, loadProducts, loadInventory, loadDistributionInventory, searchFoods, saveNutrition, deleteNutrition, setNutritionRegistrationMode, loadReceivedItems, saveReceivedItems, saveMealRequest, deleteReceivedItems, loadDistributionPlans, saveDistributionPlan, deleteDistributionPlan, clear };
 }
 
 

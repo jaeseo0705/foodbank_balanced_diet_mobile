@@ -83,6 +83,11 @@ test('received items use their own RPCs with the plan, person and revision, and 
     assert.ok(calls.at(-1)[0].endsWith('/fms_save_received_items')); assert.equal(calls.at(-1)[1].headers.Authorization, 'Bearer jwt');
     assert.deepEqual(JSON.parse(calls.at(-1)[1].body), { p_plan_id: planId, p_recipient_id: 'p', p_expected_revision: 0, p_items: trimReceived(items) }); assert.equal(trimReceived(items)[0].actual[0].name, '단팥빵');
     next = { deleted: true }; await client.deleteReceivedItems(planId, 'p', 1); assert.ok(calls.at(-1)[0].endsWith('/fms_delete_received_items'));
+    // Adding a person to the request list, or clearing what was checked, saves no items at all.
+    next = { revision: 3, updated_at: 'now' }; await client.saveMealRequest(planId, 'p', 2);
+    assert.deepEqual(JSON.parse(calls.at(-1)[1].body), { p_plan_id: planId, p_recipient_id: 'p', p_expected_revision: 2, p_items: [] });
+    next = { recipients: [{ id: 'p', name: '가', note: '' }], received: [{ recipientId: 'p', revision: 3, items: [], updatedAt: 'now' }] };
+    assert.deepEqual((await client.loadReceivedItems(planId)).received[0].items, []);
     const count = calls.length; await assert.rejects(client.saveReceivedItems(planId, 'p', 1, []), /추가/); assert.equal(calls.length, count);
     assert.equal(calls.some(([url]) => /fms_save_state|fms_save_product_nutrition|fms_save_distribution_plan/.test(url)), false);
   } finally { global.fetch = previous; }

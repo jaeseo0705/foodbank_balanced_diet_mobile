@@ -96,7 +96,8 @@ export function readReceivedItems(value: unknown): ReceivedItemsReply {
       for (const part of item.actual) if (!object(part) || ['id', 'name', 'quantity', 'weightG'].some(key => typeof part[key] !== 'string') || part.reference === undefined) throw invalid();
       readPublicFoods(item.actual.flatMap((part: ActualItem) => part.reference ? [part.reference] : []));
     }
-    try { validateReceived(row.items); } catch { throw invalid(); }
+    // No items: the person asked for a meal, but what they received is not checked yet.
+    if (row.items.length) try { validateReceived(row.items); } catch { throw invalid(); }
   }
   return value as ReceivedItemsReply;
 }
