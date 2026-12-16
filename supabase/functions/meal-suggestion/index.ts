@@ -63,6 +63,9 @@ export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 �
 - 며칠치를 짤지는 받은 식품의 양을 보고 정하세요. 최소 1일, 최대 ${MAX_DAYS}일입니다. 받은 식품과 상관없는 끼니로 날짜를 채우지 마세요.
 - 받은 식품을 최대한 쓰되, 받은 수량을 넘겨 쓰지 마세요. 다 쓰지 못하고 남는 식품은 leftovers에 적으세요.
 - 쌀(밥), 김치, 간장, 소금, 식용유는 집에 있다고 봅니다. 그 밖에 필요한 재료는 extra에 최소한으로 적으세요.
+- 같은 메뉴를 반복하지 마세요. 같은 메뉴 이름은 식단 전체에서 최대 2번까지이고, 이어진 날의 같은 끼니(예: 1일 점심과 2일 점심)에는 같은 메뉴를 넣지 마세요.
+- 받은 식품의 종류가 적으면 조리법과 곁들임을 바꿔 다양하게 하세요. 예: 제육 → 덮밥, 김치볶음밥, 상추쌈, 찌개에 넣기 / 콜리플라워 → 찜, 볶음, 국, 전.
+- 다양하게 짤 수 없을 만큼 받은 식품이 적으면, 같은 메뉴로 날짜를 채우지 말고 일수를 줄이세요.
 - 제품명은 짧게 쓰세요. 예: "널담 고단백 저당 배꼽 베이글 플레인" → "베이글".
 - 조리가 쉽고 비용이 적게 드는 메뉴로 하세요.
 - 나이, 성별, 특이사항, 비고, 상담내용의 건강 상태나 식사 어려움(혈당, 치아, 혼자 거주 등)을 고려하세요. 진단하거나 약을 권하지 마세요.
@@ -116,6 +119,15 @@ export function readMealPlan(value: unknown): MealPlan {
   const cautions = (Array.isArray(plan.cautions) ? plan.cautions : []).filter((c: any) => typeof c?.title === 'string' && c.title.trim()).slice(0, 6)
     .map((c: any) => ({ title: limit(c.title, 30), reason: limit(c.reason, 60) }));
   return { summary: typeof plan.summary === 'string' ? limit(plan.summary, 60) : '', leftovers: texts(plan.leftovers, 10), days, cautions, staffNotes: texts(plan.staffNotes, 8, 120) };
+}
+
+/** The instructions ask for variety; if the answer still repeats itself, staff are told so they can ask again. */
+export function repeated(plan: MealPlan): boolean {
+  const key = (menu: string) => menu.replace(/\s+/g, '');
+  const counts = new Map<string, number>();
+  for (const day of plan.days) for (const meal of day.meals) counts.set(key(meal.menu), (counts.get(key(meal.menu)) ?? 0) + 1);
+  if ([...counts.values()].some(n => n > 2)) return true;
+  return plan.days.some((day, i) => i > 0 && day.meals.some(meal => plan.days[i - 1].meals.some(other => other.time === meal.time && key(other.menu) === key(meal.menu))));
 }
 
 /** The meal_plan tool call; if Claude answered in text instead, the JSON object in that text. */
@@ -177,7 +189,9 @@ export async function handle(request: Request, env: (name: string) => string | u
   if (!answer.ok) console.error('claude failed', answer.status, result?.error?.type ?? '', String(result?.error?.message ?? '').slice(0, 300));
   if (!answer.ok) return reply({ error: answer.status === 401 ? 'AI_KEY_INVALID' : answer.status === 400 && /credit/i.test(JSON.stringify(result)) ? 'AI_NO_CREDIT' : 'AI_FAILED' }, 502);
   try {
-    return reply({ outgoing: data, plan: readMealPlan(planFrom(result?.content)) });
+    const plan = readMealPlan(planFrom(result?.content));
+    if (repeated(plan)) plan.staffNotes.unshift('같은 메뉴가 여러 번 나옵니다. 필요하면 다시 추천을 눌러 주세요.');
+    return reply({ outgoing: data, plan });
   } catch { console.error('claude answer invalid', result?.stop_reason ?? ''); return reply({ error: 'AI_ANSWER_INVALID' }, 502); }
 }
 

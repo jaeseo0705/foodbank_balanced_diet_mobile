@@ -1,7 +1,7 @@
 import './loadTypescript.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-const { redact, outgoing, readMealPlan, claudeRequest, handle, planFrom, MODEL } = await import('../supabase/functions/meal-suggestion/index.ts');
+const { redact, outgoing, readMealPlan, claudeRequest, handle, planFrom, repeated, MODEL } = await import('../supabase/functions/meal-suggestion/index.ts');
 
 const profile = () => ({ age: 79, gender: '여', specialNotes: '당뇨. 연락처 010-1234-5678, 서울시 강남구 역삼로 12길 5, 101동 1203호', memo: '이가 약함 a.b@c.kr',
   consultations: [{ date: '2026-12-10', note: '혈당 관리 중. 주민번호 470312-2123456' }, { date: '2026-12-01', note: '' }],
@@ -70,4 +70,11 @@ test('the printable page has large letters, the meals and nothing that was sent 
   const html = mealPlanHtml(readMealPlan(plan), '김<b>영희</b> & 이', '12월 18일 (금)');
   assert.ok(html.includes('이렇게 먹으면 좋아요')); assert.ok(html.includes('김&lt;b&gt;영희&lt;/b&gt; &amp; 이 님')); assert.equal(html.includes('혈당을 고려한 식단'), false); assert.ok(html.includes('즉석밥과 김치')); assert.ok(html.includes('단팥빵은 반 개씩'));
   assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고|약 시간/.test(html), false); assert.ok(html.includes('1일</th>')); assert.ok(html.includes('남는 것: 퍼플 3개'));
+});
+test('a plan that repeats the same menu is flagged for staff', () => {
+  const m = (time, menu) => ({ time, short: menu, menu, uses: [], extra: [], steps: [] });
+  const days = menus => ({ summary: '', leftovers: [], cautions: [], staffNotes: [], days: menus.map((row, i) => ({ day: `${i + 1}일차`, meals: row.map((menu, j) => m(['아침', '점심', '저녁'][j], menu)) })) });
+  assert.equal(repeated(days([['베이글', '제육 덮밥'], ['누룽지', '제육 볶음밥'], ['베이글', '제육 쌈']])), false);
+  assert.equal(repeated(days([['베이글', '제육 덮밥'], ['누룽지', '제육덮밥']])), true);  // same lunch on consecutive days
+  assert.equal(repeated(days([['죽'], ['밥'], ['죽'], ['국'], ['죽']])), true);           // more than twice
 });
