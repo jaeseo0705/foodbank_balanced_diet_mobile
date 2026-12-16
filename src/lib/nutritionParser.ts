@@ -217,6 +217,8 @@ function tidyRow(row: string): string {
   const unit = '(?:kcal|kj|mg|ml|μg|µg|g|%)';
   let out = row.replace(new RegExp(`(^|[\\s:(가-힣])([\\dOo][\\dOo.,]*)(?=\\s*${unit}(?![a-z]))`, 'gi'), (_, before: string, digits: string) => before + digits.replace(/[Oo]/g, '0'));
   out = out.replace(/([가-힣])\s*:\s*(?=[<>≤≥]?\s*\d)/g, '$1 ');
+  // "17 mg1%": a percentage stuck to the unit. "0 9 0%": a zero whose g was read as 9, with its percentage after it.
+  out = out.replace(/(\d\s*(?:kcal|mg|μg|µg|g))(?=\d[\d.]*\s*%)/gi, '$1 ').replace(/(^|[\s가-힣])0\s+9(?=\s+\d[\d.]*\s*%)/g, '$10 g');
   return out.replace(new RegExp(`([가-힣]+)\\s*\\(\\s*([<>≤≥]?\\s*\\d[\\d.,]*\\s*${unit})\\s*\\)`, 'gi'), (all: string, name: string, value: string) => matchName(name).entry ? `${name} ${value}` : all);
 }
 const end = '(?:당(?!류)|기준(?![가-힣]))', paren = `(?:\\(\\s*(?<num>${num})\\s*(?<unit>g|ml)\\s*\\))?`;
@@ -352,6 +354,21 @@ export function parseNutrition(input: OcrLine[], inputText = ''): NutritionLabel
   for (const item of items) if (!item.code && /^비타민\s*[b8]\S{0,2}$/i.test(item.name.normalize('NFKC'))) {
     const fits = ['B005', 'B006', 'B007', 'B008'].filter(code => !items.some(i => i.code === code) && item.printedUnit === canon(entries.get(code)!.unit) && Number(item.referencePercent) > 0 && agreesWithPercent(code, Number(item.value), Number(item.referencePercent)));
     if (fits.length === 1) { const e = entries.get(fits[0])!; Object.assign(item, { code: e.code, name: e.name_ko, unit: canon(e.unit), match: 'percent', candidates: [], needsReview: true, reviewReasons: [`'${item.printedName}'로 읽혀 %로 판단함`] }); }
+  }
+  // Narrow or bold print often loses one letter of a name ("지빙", "칼숨", "L트륨"). The unit, the percentage and what is
+  // left of the letters must all point to one nutrient that is not already on the label; the user is asked to confirm it.
+  for (const item of items) {
+    const printed = normalize(item.printedName ?? item.name ?? '');
+    if (item.code || !/[가-힣]/.test(printed) || item.value === undefined || !item.printedUnit) continue;
+    const letters = jamo(printed), percent = Number(item.referencePercent ?? NaN);
+    const fits = rules.nutrients.filter(e => !items.some(i => i.code === e.code) && item.printedUnit === canon(e.unit) && agreesWithPercent(e.code, Number(item.value), percent) !== false).map(e => {
+      const name = jamo(normalize(e.name_ko));
+      return { e, alike: 1 - distance(letters, name) / Math.max(letters.length, name.length), agrees: percent > 0 && agreesWithPercent(e.code, Number(item.value), percent) === true };
+    // Without a confirming percentage only the nine names printed on every label are guessed.
+    }).filter(f => f.agrees ? f.alike >= 0.4 : core.includes(f.e.code) && f.alike >= 0.55).sort((a, b) => b.alike - a.alike);
+    if (!fits.length || (fits[1] && fits[0].alike - fits[1].alike < 0.2)) continue;
+    const e = fits[0].e;
+    Object.assign(item, { code: e.code, name: e.name_ko, unit: canon(e.unit), unitQualifier: e.unit_qualifier ?? undefined, match: 'restored', candidates: [], needsReview: true, reviewReasons: [`'${item.printedName}'(으)로 읽혀 ${e.name_ko}(으)로 추정함`] });
   }
   const byCode = new Map<string, Value[]>();
   for (const item of items) { if (!item.code) { (item.match === 'ambiguous' ? review.ambiguous : review.unmatched).push(item); continue; } byCode.set(item.code, [...(byCode.get(item.code) ?? []), item]); }

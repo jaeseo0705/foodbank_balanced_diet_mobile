@@ -202,3 +202,17 @@ test('two side-by-side tables are listed one after the other', () => {
   const kept = lines.filter(l => l.text !== '6μg'); expect(orderNutritionValues(parseNutrition(kept), kept).map(v => v.code)).toEqual(codes);
   expect(codes.slice(10)).toEqual(Object.keys(canExtras).filter(code => code !== 'D005'));
 });
+test('three-column milk label: names glued to amounts, narrow letters misread, a percentage stuck to its unit', () => {
+  const W = 1048, H = 692, box = (text, x, y, x2, y2) => ({ text, confidence: 0.9, bounds: { x: x / W, y: y / H, width: (x2 - x) / W, height: (y2 - y) / H } });
+  const lines = [box('영양정보', 275, 255, 395, 290), box('총 내용량 280 ml(80 mlX3.5컵)', 415, 255, 875, 292), box('1컵(80 ml)당 40kcal', 600, 303, 875, 345),
+    box('L트륨17 mg1%', 285, 368, 445, 410), box('탄수화물9 g 3%', 462, 368, 700, 410), box('당류6 g 6%', 712, 368, 870, 410),
+    box('지빙0 9 0%', 280, 425, 385, 470), box('트랜스지방0 g', 400, 425, 620, 470), box('포화지방0 g 0%', 635, 425, 870, 470),
+    box('콜레스테톨0 mg 0%', 280, 480, 460, 525), box('단백질1 g 2%', 475, 480, 670, 525), box('갈슘32 mg 5%', 680, 480, 870, 525),
+    box('1일 영양성분 기준치에 대한 비율(%)은 2,000kcal', 282, 540, 870, 590), box('기준이므로 개인의 필요 열량에 따라 다를 수 있습니다', 282, 590, 870, 640)];
+  const result = parseNutrition(lines), all = [...result.required, ...result.additional];
+  expect(result.basis).toMatchObject({ type: 'per_unit', quantity: '80', unit: 'mL', countUnit: '컵' });
+  expect(Object.fromEntries(all.filter(v => v.value !== undefined).map(v => [v.code, v.value]))).toEqual({ A001: '40', A002: '17', A003: '9', A004: '6', A005: '0', A006: '0', A007: '0', A008: '0', A009: '1', F013: '32' });
+  expect(all.find(v => v.code === 'A002')).toMatchObject({ referencePercent: '1', needsReview: true });
+  expect(all.find(v => v.code === 'F013').reviewReasons[0]).toContain('갈슘');
+  expect(result.review.unmatched).toEqual([]);
+});
