@@ -58,7 +58,6 @@ export function MealSuggestionScreen({ plan, recipient, nutrition, onBack }: { p
       {busy && !result && <View style={styles.waiting}><ActivityIndicator color={colors.primary} /><Text style={shared.body}>AI가 식단을 만들고 있습니다.</Text></View>}
       {/* Shown to the person, many of them older: the same order and large letters as the printed page. */}
       {result && <View testID="meal-suggest-result" style={styles.result}>
-        <Text style={[big.body, styles.center]}>{result.summary}</Text>
         <Text style={[big.sub, styles.count]}>받은 식품으로 {result.days.length}일 식단{result.leftovers.length ? ` · 남는 것: ${result.leftovers.join(', ')}` : ''}</Text>
         <View testID="meal-table" style={styles.table}>
           {[['', '아침', '점심', '저녁'], ...result.days.map((day, i) => [`${i + 1}일`, ...['아침', '점심', '저녁'].map(time => day.meals.find(meal => meal.time === time)?.short ?? '')])].map((row, r) =>

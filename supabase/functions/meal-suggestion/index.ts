@@ -68,7 +68,8 @@ export const SYSTEM = `당신은 푸드뱅크 사회복지사를 돕는 식단 �
 - 나이, 성별, 특이사항, 비고, 상담내용의 건강 상태나 식사 어려움(혈당, 치아, 혼자 거주 등)을 고려하세요. 진단하거나 약을 권하지 마세요.
 - 어르신께 드리는 내용과 담당자에게 알리는 내용을 나누세요. 담당자가 확인하거나 안내할 일은 staffNotes에만 적으세요.
 - 이용자를 특정할 수 있는 정보는 쓰지 마세요. 모두 쉬운 한국어로 쓰세요.
-- 글자 수 제한: summary 25자, short 8자, menu 15자, steps 각 20자(최대 3개), tip 25자, caution title 12자, caution reason 25자.`;
+- 식단 방향은 따로 쓰지 말고 주의할 점(cautions)에만 담으세요.
+- 글자 수 제한: short 8자, menu 15자, steps 각 20자(최대 3개), tip 25자, caution title 12자, caution reason 25자.`;
 
 const text = (description: string) => ({ type: 'string', description });
 const list = (description: string) => ({ type: 'array', items: { type: 'string' }, description });
@@ -76,9 +77,8 @@ export const TOOL = {
   name: 'meal_plan',
   description: '이용자를 위한 식단 제안',
   input_schema: {
-    type: 'object', additionalProperties: false, required: ['summary', 'days', 'leftovers', 'cautions', 'staffNotes'],
+    type: 'object', additionalProperties: false, required: ['days', 'leftovers', 'cautions', 'staffNotes'],
     properties: {
-      summary: text('식단 방향 한 줄 (25자 이내)'),
       leftovers: list('식단에 다 쓰지 못하고 남는 받은 식품 (예: "야채채움 퍼플 3개")'),
       days: { type: 'array', minItems: 1, maxItems: MAX_DAYS, items: {
         type: 'object', additionalProperties: false, required: ['meals'],
@@ -105,7 +105,7 @@ const texts = (value: unknown, max: number, length = 60) => Array.isArray(value)
 /** Claude's answer is checked and trimmed before it reaches the app. */
 export function readMealPlan(value: unknown): MealPlan {
   const plan = value as Record<string, any> | null;
-  if (!plan || typeof plan.summary !== 'string' || !Array.isArray(plan.days) || !plan.days.length) throw Error('AI_ANSWER_INVALID');
+  if (!plan || !Array.isArray(plan.days) || !plan.days.length) throw Error('AI_ANSWER_INVALID');
   const days = plan.days.slice(0, MAX_DAYS).map((day: any) => ({
     meals: (Array.isArray(day?.meals) ? day.meals : []).slice(0, 3).filter((meal: any) => typeof meal?.menu === 'string' && meal.menu.trim())
       .map((meal: any): Meal => ({ time: ['아침', '점심', '저녁'].includes(meal.time) ? meal.time : '식사', short: limit(typeof meal.short === 'string' && meal.short.trim() ? meal.short : meal.menu, 20),
@@ -115,7 +115,7 @@ export function readMealPlan(value: unknown): MealPlan {
   if (!days.length) throw Error('AI_ANSWER_INVALID');
   const cautions = (Array.isArray(plan.cautions) ? plan.cautions : []).filter((c: any) => typeof c?.title === 'string' && c.title.trim()).slice(0, 6)
     .map((c: any) => ({ title: limit(c.title, 30), reason: limit(c.reason, 60) }));
-  return { summary: limit(plan.summary, 60), leftovers: texts(plan.leftovers, 10), days, cautions, staffNotes: texts(plan.staffNotes, 8, 120) };
+  return { summary: typeof plan.summary === 'string' ? limit(plan.summary, 60) : '', leftovers: texts(plan.leftovers, 10), days, cautions, staffNotes: texts(plan.staffNotes, 8, 120) };
 }
 
 /** The meal_plan tool call; if Claude answered in text instead, the JSON object in that text. */

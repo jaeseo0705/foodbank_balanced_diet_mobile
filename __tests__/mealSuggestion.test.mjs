@@ -30,6 +30,7 @@ test("Claude's answer is checked and trimmed; an empty or malformed answer is re
   assert.deepEqual(read.cautions, [{ title: '단 것 줄이기', reason: '단팥빵은 반 개씩' }]); assert.deepEqual(read.leftovers, ['퍼플 3개']); assert.deepEqual(read.staffNotes, ['약 시간은 병원에 확인하도록 안내']);
   assert.equal(readMealPlan({ ...plan, days: Array.from({ length: 9 }, () => plan.days[0]) }).days.length, 7);
   assert.equal(readMealPlan({ summary: 's', days: [{ meals: [{ time: '점심', menu: '덮밥' }] }] }).days[0].meals[0].short, '덮밥');
+  assert.equal(readMealPlan({ days: plan.days }).summary, '');
   for (const bad of [null, {}, { summary: 'x', days: [] }, { summary: 'x', days: [{ meals: [] }] }]) assert.throws(() => readMealPlan(bad), /AI_ANSWER_INVALID/);
 });
 test('the server reads the profile with the caller login, previews without calling Claude, and keeps the key on the server', async () => {
@@ -66,7 +67,7 @@ test('the plan is taken from the tool call, or from JSON written as text', () =>
 });
 const { mealPlanHtml } = await import('../src/lib/mealPrint.ts');
 test('the printable page has large letters, the meals and nothing that was sent to the AI; text is escaped', () => {
-  const html = mealPlanHtml({ ...readMealPlan(plan), summary: '<b>혈당</b> & 식사' }, '김영희', '12월 18일 (금)');
-  assert.ok(html.includes('이렇게 먹으면 좋아요')); assert.ok(html.includes('김영희 님')); assert.ok(html.includes('즉석밥과 김치')); assert.ok(html.includes('단팥빵은 반 개씩'));
-  assert.ok(html.includes('&lt;b&gt;혈당&lt;/b&gt; &amp; 식사')); assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고|약 시간/.test(html), false); assert.ok(html.includes('1일</th>')); assert.ok(html.includes('남는 것: 퍼플 3개'));
+  const html = mealPlanHtml(readMealPlan(plan), '김<b>영희</b> & 이', '12월 18일 (금)');
+  assert.ok(html.includes('이렇게 먹으면 좋아요')); assert.ok(html.includes('김&lt;b&gt;영희&lt;/b&gt; &amp; 이 님')); assert.equal(html.includes('혈당을 고려한 식단'), false); assert.ok(html.includes('즉석밥과 김치')); assert.ok(html.includes('단팥빵은 반 개씩'));
+  assert.ok(/font-size: 18pt/.test(html)); assert.equal(/상담|특이사항|비고|약 시간/.test(html), false); assert.ok(html.includes('1일</th>')); assert.ok(html.includes('남는 것: 퍼플 3개'));
 });
